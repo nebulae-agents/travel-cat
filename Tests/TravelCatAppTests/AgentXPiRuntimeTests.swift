@@ -89,6 +89,27 @@ struct AgentXPiRuntimeTests {
         #expect(answer == "一二")
     }
 
+    @Test func toolModeAcceptsBoundedCumulativeUsageAndRejectsRegression() async throws {
+        for second in [2, 0] {
+            let directory = try fixture("/bin/cat >/dev/null; printf '%s\\n' '{\"event\":\"usage\",\"input\":1,\"output\":1}' '{\"event\":\"usage\",\"input\":\(second),\"output\":2}' '{\"event\":\"text\",\"text\":\"done\"}' '{\"version\":1,\"ok\":true,\"text\":\"done\"}'")
+            defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()) }
+            var scope = try sandbox(directory, gatewayURL: "http://127.0.0.1:1/v1"); scope.brokerOnly = true
+            let instance = AgentXPiRuntime(nodeURL: URL(fileURLWithPath: "/bin/sh"), runnerURL: directory.appendingPathComponent("runner.sh"), sandbox: scope)
+            let local = AgentXProvider(id: "loop", name: "Loop", baseURL: "http://127.0.0.1:1/v1", models: ["model"])
+            var fields = try #require(JSONSerialization.jsonObject(with: instance.prepare(provider: local, model: "model", secret: nil, messages: messages)) as? [String: Any])
+            fields["gatewayToken"] = String(repeating: "a", count: 72); fields["toolToken"] = String(repeating: "b", count: 72)
+            fields["toolsVersion"] = 1; fields["runTimeoutSeconds"] = 300; fields["timeoutSeconds"] = 2
+            let payload = try JSONSerialization.data(withJSONObject: fields)
+            if second == 2 {
+                var usages = [Int]()
+                let answer = try await instance.execute(runID: "turns", payload: payload) { if case .usage(let input, _) = $0 { usages.append(input) } }
+                #expect(answer == "done"); #expect(usages == [1, 2])
+            } else {
+                await #expect(throws: AgentXPiRuntimeError.invalidResponse) { try await instance.execute(runID: "turns", payload: payload) { _ in } }
+            }
+        }
+    }
+
     @Test func streamingChecksBothEndpointAndCredentialBeforeLaunching() async throws {
         let directory = try fixture("touch launched")
         defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()) }

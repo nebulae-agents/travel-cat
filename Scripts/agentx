@@ -45,7 +45,11 @@ def run(args):
     port, token = endpoint(args.root)
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
     path = "/v1/apps/" + args.app + "/runs"
-    if args.command == "runtime":
+    if args.command == "approval":
+        path = "/v1/apps/" + args.app + "/approvals"
+        if args.operation != "list":
+            path += "/" + args.approval + "/decide"
+    elif args.command == "runtime":
         path = "/v1/apps/" + args.app + "/runtime"
     elif args.operation != "list":
         path += "/" + args.run
@@ -57,7 +61,10 @@ def run(args):
         path += "/audit"
     headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
     try:
-        if args.operation == "stop":
+        if args.command == "approval" and args.operation in ("approve", "deny"):
+            headers["Content-Type"] = "application/json"
+            connection.request("POST", path, body=json.dumps({"decision": args.operation, "hash": args.hash}), headers=headers)
+        elif args.operation == "stop":
             headers.update({"Content-Type": "application/json", "Idempotency-Key": args.idempotency_key or str(uuid.uuid4())})
             connection.request("POST", path + "/stop", body=b"{}", headers=headers)
         else:
@@ -70,6 +77,10 @@ def run(args):
         data = json.load(response)
     finally:
         connection.close()
+    if args.command == "approval":
+        # Escape all control/bidi characters from model-provided preview text in terminals.
+        print(json.dumps(data, ensure_ascii=True, indent=2))
+        return
     if args.command == "runtime":
         if not isinstance(data, dict) or data.get("appID") != args.app or "capabilities" not in data:
             raise ValueError("invalid runtime report from service")
@@ -107,6 +118,13 @@ def main():
             op.add_argument("--after", required=True, type=int)
         if name == "stop":
             op.add_argument("--idempotency-key", type=idempotency_key, help="stable key for retrying the same stop request")
+    approval_ops = commands.add_parser("approval").add_subparsers(dest="operation", required=True)
+    for name in ("list", "approve", "deny"):
+        op = approval_ops.add_parser(name)
+        op.add_argument("--app", required=True, type=identifier)
+        if name != "list":
+            op.add_argument("--approval", required=True, type=identifier)
+            op.add_argument("--hash", required=True, help="exact canonical hash displayed by approval list")
     args = parser.parse_args()
     if args.root is None:
         parser.error("specify --root or set AGENTX_ROOT")

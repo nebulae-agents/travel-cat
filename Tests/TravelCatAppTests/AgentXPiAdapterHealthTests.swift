@@ -44,7 +44,7 @@ struct AgentXPiAdapterHealthTests {
         for streaming in [false, true] {
             #expect(adapter.capabilities(streaming: streaming) == [
                 "start": true, "stop": true, "stream": streaming, "usage": streaming,
-                "tools": false, "step": false
+                "tools": streaming, "step": false
             ])
         }
     }

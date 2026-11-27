@@ -627,7 +627,7 @@ package struct StrictJSONPreflight {
         return isObject ? parser.objectFields : nil
     }
 
-    static func validate(_ data: Data) throws {
+    package static func validate(_ data: Data) throws {
         var parser = Self(bytes: Array(data))
         try parser.parseDocument()
     }

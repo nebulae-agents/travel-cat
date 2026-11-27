@@ -70,6 +70,14 @@ class AgentXCliTests(unittest.TestCase):
         self.assertTrue(all(headers["Authorization"] == "Bearer test-only-token" for _, _, headers in self.requests))
         self.assertEqual(self.requests[-1][2]["Idempotency-Key"], "stop.v1:retry-1")
 
+    def test_approval_commands_use_owner_endpoint_and_bound_hash(self):
+        for args, path in [(["list"], "/v1/apps/pilot/approvals"), (["approve", "--approval", "approval-1", "--hash", "a" * 64], "/v1/apps/pilot/approvals/approval-1/decide")]:
+            result = subprocess.run([sys.executable, str(CLI), "approval", *args, "--app", "pilot"],
+                env=dict(os.environ, AGENTX_ROOT=str(self.root)), text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.requests[-1][1], path)
+            self.assertEqual(self.requests[-1][2]["Authorization"], "Bearer test-only-token")
+
     def test_offline_service_does_not_read_local_run_fallback(self):
         directory = self.root / "apps/pilot/runs"
         directory.mkdir(parents=True)

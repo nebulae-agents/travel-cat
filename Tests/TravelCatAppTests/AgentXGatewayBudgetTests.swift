@@ -22,6 +22,20 @@ final class AgentXGatewayBudgetTests: XCTestCase {
     private func reserve(_ budget: AgentXGatewayBudget, app: String = "alpha", run: String = "run-1") throws {
         try budget.reserve(appID: app, runID: run, provider: provider, model: "m", maxOutputTokens: 23)
     }
+    func testSeparateTurnReservationsAggregateOwnerRun() throws {
+        let root = try fixture(), budget = AgentXGatewayBudget(root: root)
+        try reserve(budget)
+        try budget.observe(appID: "alpha", runID: "run-1", input: 11, output: 3)
+        try budget.complete(appID: "alpha", runID: "run-1")
+        try budget.reserve(appID: "alpha", runID: "turn-2", provider: provider, model: "m", maxOutputTokens: 23, parentRunID: "run-1")
+        XCTAssertThrowsError(try budget.reserve(appID: "alpha", runID: "turn-2", provider: provider, model: "m", maxOutputTokens: 23, parentRunID: "run-1"))
+        try budget.observe(appID: "alpha", runID: "turn-2", input: 13, output: 4)
+        try budget.complete(appID: "alpha", runID: "turn-2")
+        let receipt = try XCTUnwrap(budget.receipt(appID: "alpha", runID: "run-1"))
+        XCTAssertEqual(receipt["actual"] as? String, "0.038")
+        XCTAssertEqual(receipt["turns"] as? Int, 2)
+        XCTAssertEqual(try budget.summary()["spent"] as? String, "0.038")
+    }
     func testPresentationRefreshUsesConfiguredDay() throws {
         let root = try fixture()
         var now = Date(timeIntervalSince1970: 0)

@@ -154,6 +154,7 @@ struct AgentXManagerView: View {
         case .chat: chat
         case .runs: runList(controller.state.runs.filter { $0.appID == controller.selectedAppID }.reversed(), inbox: false)
         case .inbox:
+            AgentXApprovalInboxView(controller: controller, appID: controller.selectedAppID)
             if controller.currentApp?.kind == .workbench && workbenchPending > 0 {
                 HStack {
                     Label("Agent 工作台有 \(workbenchPending) 项待处理", systemImage: "tray.full")

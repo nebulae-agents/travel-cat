@@ -163,7 +163,7 @@ final class AgentXDesktopRunWriter {
         guard fields["authorization"] == "Bearer " + token else { return (401, empty) }
         let path = request[1].split(separator: "/", omittingEmptySubsequences: false)
         guard path.count >= 5, path[0].isEmpty, path[1] == "v1", path[2] == "apps",
-              path[4] == "runs" || (path.count == 5 && path[4] == "runtime"),
+              path[4] == "runs" || path[4] == "approvals" || (path.count == 5 && path[4] == "runtime"),
               registered.contains(String(path[3])) else { return (404, empty) }
         guard let app = applications[String(path[3])] else { return (503, empty) }
         let rawLength = fields["content-length"] ?? "0"
@@ -173,6 +173,11 @@ final class AgentXDesktopRunWriter {
         let body = bytes[separator.upperBound...]
         guard body.count >= length else { return nil }
         guard body.count == length else { return (400, empty) }
+        if path[4] == "approvals" {
+            guard path.count == 5 || (path.count == 7 && path[6] == "decide") else { return (404, empty) }
+            return try AgentXApprovalRoutes(store: AgentXApprovalStore(root: root), token: token).handle(method: String(request[0]),
+                appID: String(path[3]), id: path.count == 7 ? String(path[5]) : nil, token: token, body: Data(body))
+        }
         if path[4] == "runtime" {
             guard request[0] == "GET" else { return (405, empty) }
             guard body.isEmpty else { return (400, empty) }

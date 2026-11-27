@@ -81,7 +81,7 @@ struct AgentXExecutionPolicy: Equatable, Sendable {
             }
     }
 
-    func sandbox(gatewayURL: String?, runID: String?) throws -> AgentXPiSandbox {
+    func sandbox(gatewayURL: String?, runID: String?, brokerOnly: Bool = false) throws -> AgentXPiSandbox {
         if let gatewayURL {
             guard let endpoint = URLComponents(string: gatewayURL), endpoint.scheme == "http", endpoint.host == "127.0.0.1",
                   let port = endpoint.port, (1...65535).contains(port), endpoint.user == nil, endpoint.password == nil,
@@ -91,7 +91,7 @@ struct AgentXExecutionPolicy: Equatable, Sendable {
             let directory = try AgentXPackageFiles.safeURL(grant.relativePath, root: root)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
-        return AgentXPiSandbox(policy: self, gatewayURL: gatewayURL)
+        return AgentXPiSandbox(policy: self, gatewayURL: gatewayURL, brokerOnly: brokerOnly)
     }
 }
 
@@ -100,8 +100,9 @@ struct AgentXExecutionPolicy: Equatable, Sendable {
 struct AgentXPiSandbox: Sendable {
     let policy: AgentXExecutionPolicy
     let gatewayURL: String?
+    var brokerOnly = false
     func profile(node: URL, runner: URL) throws -> String {
-        try AppSandboxProfile.generate(root: policy.root, appID: policy.appID, grants: policy.fileGrants,
+        try AppSandboxProfile.generate(root: policy.root, appID: policy.appID, grants: brokerOnly ? [] : policy.fileGrants,
             runtimeFiles: [node, runner], runtimeDirectories: [runner.deletingLastPathComponent().appendingPathComponent("node_modules")],
             loopbackPort: gatewayURL.flatMap { URLComponents(string: $0)?.port }.flatMap(UInt16.init(exactly:)))
     }

@@ -12,6 +12,7 @@ final class AgentXDesktopAppRuns {
     private let journal: AgentXRunEventJournal?
     private let runtime: any AgentXRunAdapter
     private let audit: AgentXRunAudit
+    private let approvals: AgentXApprovalStore
     private let budget: AgentXGatewayBudget?
     private let gatewayState: () -> AgentXState?
     private let credentials: any TravelServiceCredentialStoring
@@ -32,6 +33,7 @@ final class AgentXDesktopAppRuns {
     }
     private var history: [String: Snapshot] = [:]
     var didSave: ((String) -> Void)?
+    private var activeGateway: AgentXModelGateway?
     private var activeRunID: String?
     private var worker: Task<Void, Never>?
     private var writesBlocked = false
@@ -39,6 +41,8 @@ final class AgentXDesktopAppRuns {
     init(root: URL, application: AgentXPilot.Configuration.Application, runtime: any AgentXRunAdapter,
          configuredApp: @escaping () -> AgentXApplication?, credentials: any TravelServiceCredentialStoring, canCreate: @escaping (String, AgentXPilot.PiBinding) -> Bool,
          reportFailure: @escaping () -> Void, gatewayState: @escaping () -> AgentXState? = { nil }, budget: AgentXGatewayBudget? = nil) throws {
+        self.approvals = AgentXApprovalStore(root: root)
+        try self.approvals.invalidate(appID: application.appID)
         self.budget = budget
         self.gatewayState = gatewayState
         self.credentials = credentials
@@ -309,6 +313,7 @@ final class AgentXDesktopAppRuns {
         if run.status == .cancelling { return try reply(202, snapshot.fields) }
         guard activeRunID == id, let worker else { return try reply(409, ["error": "unverified_owner"]) }
 
+        activeGateway?.close()
         run.status = .cancelling
         run.stopEvidence = "pending"
         // Signal the owned task even if writing the pending snapshot fails.
@@ -561,27 +566,35 @@ final class AgentXDesktopAppRuns {
     private func execute(_ initial: AgentXRun, payload: Data, gatewayPlan plan: GatewayPlan?) async {
         var gateway: AgentXModelGateway?
         var runtimeInvoked = false
-        defer { gateway?.close(); worker = nil; activeRunID = nil }
+        defer { gateway?.close(); activeGateway = nil; worker = nil; activeRunID = nil }
         var run = initial
         do {
             var payload = payload
             var sandbox: AgentXPiSandbox?
             if let plan, let pilot = binding {
+                var billingID = initial.id
+                let broker = AgentXToolBroker(root: root, appID: appID, runID: initial.id, store: approvals, permission: {
+                    guard let current = try self.gatewayPlan(pilot), current == plan else { throw AgentXError.unavailable }
+                    return current.permission
+                })
                 let proxy = try AgentXModelGateway(appID: appID, runID: initial.id, provider: plan.provider,
                     binding: plan.binding, permission: plan.permission, credential: { try self.gatewaySecret(plan, pilot: pilot) },
-                    beforeSubmit: { try self.budget?.reserve(appID: self.appID, runID: initial.id, provider: plan.provider,
-                                                           model: plan.binding.model, maxOutputTokens: plan.binding.maxOutputTokens) },
-                    onUsage: { input, output in try self.budget?.observe(appID: self.appID, runID: initial.id, input: input, output: output) },
+                    beforeSubmit: { try self.budget?.reserve(appID: self.appID, runID: billingID, provider: plan.provider,
+                                                           model: plan.binding.model, maxOutputTokens: plan.binding.maxOutputTokens, parentRunID: initial.id) },
+                    onUsage: { input, output in try self.budget?.observe(appID: self.appID, runID: billingID, input: input, output: output) },
                     onComplete: { trusted in
-                        if trusted { try self.budget?.complete(appID: self.appID, runID: initial.id) }
-                        else { try self.budget?.abandon(appID: self.appID, runID: initial.id) }
-                    }, onClose: { try self.budget?.abandon(appID: self.appID, runID: initial.id) })
-                gateway = proxy
+                        if trusted { try self.budget?.complete(appID: self.appID, runID: billingID) }
+                        else { try self.budget?.abandon(appID: self.appID, runID: billingID) }
+                    }, onClose: { try self.budget?.abandon(appID: self.appID, runID: billingID) }, tools: broker, onTurn: { billingID = $0 })
+                gateway = proxy; activeGateway = proxy
                 let baseURL = try await proxy.start()
-                sandbox = try plan.permission.sandbox(gatewayURL: baseURL, runID: initial.id)
+                sandbox = try plan.permission.sandbox(gatewayURL: baseURL, runID: initial.id, brokerOnly: true)
                 guard var request = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else { throw AgentXError.corrupt }
                 request["baseURL"] = baseURL
                 request["gatewayToken"] = proxy.token
+                request["toolToken"] = proxy.toolToken
+                request["toolsVersion"] = 1
+                request["runTimeoutSeconds"] = 300
                 request["maxOutputTokens"] = plan.binding.maxOutputTokens
                 request["timeoutSeconds"] = plan.binding.timeoutSeconds
                 request["secret"] = ""

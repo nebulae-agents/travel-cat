@@ -52,6 +52,16 @@ final class AgentXController: ObservableObject {
     private let piRoute: TextRoute
     private let nativeRoute: TextRoute
 
+    func toolApprovals(appID: String) throws -> [AgentXApprovalStore.Record] {
+        guard isLoaded, state.apps.contains(where: { $0.id == appID }) else { throw AgentXError.unavailable }
+        try hostGateway.ensureLease()
+        return try AgentXApprovalStore(root: repository.root).list(appID: appID)
+    }
+    func decideToolApproval(appID: String, id: String, hash: String, approve: Bool) throws {
+        guard isLoaded, state.apps.contains(where: { $0.id == appID }) else { throw AgentXError.unavailable }
+        try hostGateway.ensureLease()
+        try AgentXApprovalStore(root: repository.root).decide(id: id, appID: appID, hash: hash, approve: approve)
+    }
     private let hostGateway: AgentXHostGateway
     let gatewayBudget: AgentXGatewayBudget
 
@@ -81,6 +91,9 @@ final class AgentXController: ObservableObject {
                 guard self.isLoaded,
                       try self.hostGateway.plan(appID: app.id, instanceID: instance.id, provider: provider, model: instance.model, state: self.state) == plan else { throw AgentXError.unavailable }
                 return try plan.credentialProfile.map { try self.profileSecret($0) } ?? self.credentials.read(id: provider.credentialID)
+            }, currentPermission: {
+                guard self.isLoaded, let current = self.state.apps.first(where: { $0.id == app.id }) else { throw AgentXError.unavailable }
+                return try AgentXExecutionPolicy(root: self.repository.root, application: current, provider: provider)
             })
         })
     }
@@ -330,6 +343,7 @@ final class AgentXController: ObservableObject {
             return answer
         })
         do {
+            if gatewayLease != nil { try AgentXApprovalStore(root: repository.root).recover() }
             pilotConfiguration = try AgentXPilot.configured(at: repository.root)
             state = try repository.load(includePilotRuns: false)
             stopOperations = try stopStore.load()
@@ -1057,6 +1071,7 @@ final class AgentXController: ObservableObject {
         guard let task = tasks[id], !run.status.terminal else { return }
         do { try AgentXPilot.requireDesktopOwnership(run.appID, at: repository.root) }
         catch { errorMessage = error.localizedDescription; return }
+        hostGateway.cancel(runID: id)
         task.cancel()
         var next = state
         if let index = next.runs.firstIndex(where: { $0.id == id }) {

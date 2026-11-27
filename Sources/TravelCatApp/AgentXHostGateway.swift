@@ -20,13 +20,18 @@ final class AgentXHostGateway {
     let budget: AgentXGatewayBudget
     private var lease: AgentXWriterRootLease?
     private let pi: AgentXPiRuntime
+    private var approvalsRecovered = false
+    private var active: [String: AgentXModelGateway] = [:]
+    func cancel(runID: String) { active[runID]?.close() }
 
     init(root: URL, pi: AgentXPiRuntime, budget: AgentXGatewayBudget, lease: AgentXWriterRootLease?) {
         self.root = root; self.pi = pi; self.budget = budget; self.lease = lease
+        approvalsRecovered = lease != nil
     }
 
     func ensureLease() throws {
         if lease == nil { lease = try AgentXWriterRootLease(root: root) }
+        if !approvalsRecovered { try AgentXApprovalStore(root: root).recover(); approvalsRecovered = true }
     }
 
     func plan(appID: String, instanceID: String, provider: AgentXProvider, model: String, state: AgentXState) throws -> Plan? {
@@ -51,20 +56,27 @@ final class AgentXHostGateway {
     }
 
     func respond(plan: Plan, runtime: AgentXTextRuntime, messages: [AgentXMessage],
-                 credential: @escaping () throws -> String?) async throws -> String {
+                 credential: @escaping () throws -> String?, currentPermission: (() throws -> AgentXExecutionPolicy)? = nil) async throws -> String {
         guard let ownerRunID = AgentXPiExecutionContext.runID else { throw AgentXError.unavailable }
         let requestID = AgentXGatewayExecutionContext.requestID ?? ownerRunID
         let appID = plan.appID, budget = budget
+        var billingID = requestID
+        let broker: AgentXToolBroker?
+        if runtime == .pi {
+            guard let currentPermission else { throw AgentXError.unavailable }
+            broker = AgentXToolBroker(root: root, appID: appID, runID: ownerRunID, store: AgentXApprovalStore(root: root), permission: currentPermission)
+        } else { broker = nil }
         let proxy = try AgentXModelGateway(appID: appID, runID: requestID, provider: plan.provider, binding: plan.binding, permission: plan.permission,
             credential: credential,
-            beforeSubmit: { try budget.reserve(appID: appID, runID: requestID, provider: plan.provider,
-                                               model: plan.binding.model, maxOutputTokens: plan.binding.maxOutputTokens) },
-            onUsage: { try budget.observe(appID: appID, runID: requestID, input: $0, output: $1) },
+            beforeSubmit: { try budget.reserve(appID: appID, runID: billingID, provider: plan.provider,
+                                               model: plan.binding.model, maxOutputTokens: plan.binding.maxOutputTokens, parentRunID: requestID) },
+            onUsage: { try budget.observe(appID: appID, runID: billingID, input: $0, output: $1) },
             onComplete: { trusted in
-                if trusted { try budget.complete(appID: appID, runID: requestID) }
-                else { try budget.abandon(appID: appID, runID: requestID) }
-            }, onClose: { try budget.abandon(appID: appID, runID: requestID) })
-        defer { proxy.close() }
+                if trusted { try budget.complete(appID: appID, runID: billingID) }
+                else { try budget.abandon(appID: appID, runID: billingID) }
+            }, onClose: { try budget.abandon(appID: appID, runID: billingID) }, tools: broker, onTurn: { billingID = $0 })
+        active[ownerRunID] = proxy
+        defer { proxy.close(); active.removeValue(forKey: ownerRunID) }
         do {
             let baseURL = try await proxy.start()
             return try await withTaskCancellationHandler {
@@ -74,10 +86,13 @@ final class AgentXHostGateway {
                     let prepared = try pi.prepare(provider: local, model: plan.binding.model, secret: nil, messages: messages)
                     guard var payload = try JSONSerialization.jsonObject(with: prepared) as? [String: Any] else { throw AgentXError.corrupt }
                     payload["gatewayToken"] = proxy.token
+                    payload["toolToken"] = proxy.toolToken
+                    payload["toolsVersion"] = 1
+                    payload["runTimeoutSeconds"] = 300
                     payload["maxOutputTokens"] = plan.binding.maxOutputTokens
                     payload["timeoutSeconds"] = plan.binding.timeoutSeconds
                     // Keep the outer workflow run ID for process-stop evidence; billing uses the step ID.
-                    let sandbox = try plan.permission.sandbox(gatewayURL: baseURL, runID: ownerRunID)
+                    let sandbox = try plan.permission.sandbox(gatewayURL: baseURL, runID: ownerRunID, brokerOnly: true)
                     return try await AgentXPermissionContext.$sandbox.withValue(sandbox) {
                         try await pi.execute(runID: ownerRunID, payload: JSONSerialization.data(withJSONObject: payload), progress: { _ in })
                     }

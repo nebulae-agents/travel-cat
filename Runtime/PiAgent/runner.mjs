@@ -36,6 +36,9 @@ function validate(value) {
       typeof value.gatewayToken !== 'string' || !/^[a-f0-9-]{72}$/.test(value.gatewayToken) ||
       !Number.isSafeInteger(value.maxOutputTokens) || value.maxOutputTokens < 1 || value.maxOutputTokens > 65536 ||
       !Number.isSafeInteger(value.timeoutSeconds) || value.timeoutSeconds < 1 || value.timeoutSeconds > 300)) throw safeError('invalid_request');
+  if (value.toolsVersion !== undefined && (value.toolsVersion !== 1 || !value.gatewayToken ||
+      typeof value.toolToken !== 'string' || !/^[a-f0-9-]{72}$/.test(value.toolToken) || value.runTimeoutSeconds !== 300)) throw safeError('invalid_request');
+  if (value.toolsVersion === undefined && (value.toolToken !== undefined || value.runTimeoutSeconds !== undefined)) throw safeError('invalid_request');
   if (official && !value.secret.trim()) throw safeError('missing_credential');
   if (!Array.isArray(value.messages) || !value.messages.length || value.messages.length > 512 || value.messages.at(-1)?.role !== 'user') throw safeError('invalid_request');
   for (let index = 0; index < value.messages.length; index++) {
@@ -61,21 +64,27 @@ function writeProgress(frame) {
   return new Promise((resolve, reject) => process.stdout.write(JSON.stringify(frame) + '\n', error => error ? reject(error) : resolve()));
 }
 async function respond(request) {
-  let measuredUsage;
-  let visibleBytes = 0;
+  let measuredUsage; let turnUsageSeen = false; let totalInput = 0, totalOutput = 0; let modelTurns = 0;
+  let modelToken = request.gatewayToken;
+  let visibleBytes = 0; let visibleText = "";
   const onProviderStreamEvent = async chunk => {
     const choice = chunk?.choices?.[0];
     const usage = chunk?.usage ?? choice?.usage;
     if (Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 &&
         Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens >= 0) {
-      if (request.gatewayToken && measuredUsage) throw safeError('provider_error');
+      if (request.gatewayToken && turnUsageSeen) throw safeError('provider_error');
+      turnUsageSeen = true;
       measuredUsage = { event: 'usage', input: usage.prompt_tokens, output: usage.completion_tokens };
-      if (request.gatewayToken) await writeProgress(measuredUsage);
+      if (request.gatewayToken) {
+        totalInput += measuredUsage.input; totalOutput += measuredUsage.output;
+        if (!Number.isSafeInteger(totalInput) || !Number.isSafeInteger(totalOutput)) throw safeError('provider_error');
+        await writeProgress({ event: 'usage', input: totalInput, output: totalOutput });
+      }
     }
     const text = choice?.delta?.content;
     if (text == null || text === '') return;
     if (typeof text !== 'string' || !text.isWellFormed()) throw safeError('provider_error');
-    visibleBytes += Buffer.byteLength(text);
+    visibleBytes += Buffer.byteLength(text); visibleText += text;
     if (visibleBytes > MAX_TEXT) throw safeError('provider_error');
     // Keep each record small without splitting a Unicode scalar. Await each write so
     // a slow host applies backpressure to the SDK's upstream iteration.
@@ -102,16 +111,21 @@ async function respond(request) {
     stopReason: 'stop', timestamp: Date.now()
   });
   let timedOut = false; let toolRequested = false;
-  const timeout = request.gatewayToken ? request.timeoutSeconds * 1000 : Math.min(60000, Math.max(1, Number(process.env.AGENTX_PI_TIMEOUT_MS) || 60000));
+  const timeout = request.gatewayToken ? (request.toolsVersion === 1 ? request.runTimeoutSeconds : request.timeoutSeconds) * 1000 : Math.min(60000, Math.max(1, Number(process.env.AGENTX_PI_TIMEOUT_MS) || 60000));
   const fetchBounded = async (input, init) => {
     const options = { ...init, redirect: 'error' };
     if (streamLoopback) {
       options.headers = new Headers(init?.headers ?? input.headers);
       options.headers.delete('authorization');
-      if (request.gatewayToken) options.headers.set('authorization', `Bearer ${request.gatewayToken}`);
+      if (request.gatewayToken) options.headers.set('authorization', `Bearer ${modelToken}`);
     }
     const response = await fetch(input, options);
     if (!response.ok || !response.body) throw safeError('provider_error');
+    if (request.toolsVersion === 1) {
+      const next = response.headers.get('x-agentx-next-token');
+      if (!next || !/^[a-f0-9-]{72}$/.test(next)) throw safeError('provider_error');
+      modelToken = next;
+    }
     const reader = response.body.getReader(); let received = 0;
     return new Response(new ReadableStream({
       async pull(controller) {
@@ -125,20 +139,43 @@ async function respond(request) {
       }, cancel() { return reader.cancel(); }
     }), { status: response.status, headers: response.headers });
   };
+  const tools = request.toolsVersion !== 1 ? [] : ['read_file', 'write_file'].map(name => ({
+    name, label: name, description: name === 'read_file' ? 'Read bounded application UTF-8 text.' : 'Write text after platform owner approval.',
+    parameters: { type: 'object', properties: { path: { type: 'string' }, ...(name === 'write_file' ? { text: { type: 'string' } } : {}) }, required: name === 'read_file' ? ['path'] : ['path', 'text'], additionalProperties: false },
+    async execute(id, args, signal) {
+      const body = JSON.stringify({ id, tool: name, arguments: args });
+      if (Buffer.byteLength(body) > 131072) throw safeError('invalid_request');
+      for (;;) {
+        if (signal?.aborted || interrupted) throw safeError('cancelled');
+        const response = await fetch(request.baseURL.replace(/\/$/, '') + '/tools', { method: 'POST', redirect: 'error', signal,
+          headers: { authorization: `Bearer ${request.toolToken}`, 'content-type': 'application/json' }, body });
+        if (!response.ok) throw safeError('tool_rejected');
+        const raw = await response.text();
+        if (Buffer.byteLength(raw) > 524288) throw safeError('tool_rejected');
+        const result = JSON.parse(raw);
+        if (result.state === 'pending') { await new Promise(resolve => setTimeout(resolve, 200)); continue; }
+        if (!['completed', 'failed'].includes(result.state) || typeof result.text !== 'string' || Buffer.byteLength(result.text) > MAX_TEXT) throw safeError('tool_rejected');
+        return { content: [{ type: 'text', text: result.text }], details: { state: result.state }, isError: result.state !== 'completed' };
+      }
+    }
+  }));
   agent = new Agent({
-    initialState: { systemPrompt: request.messages[0]?.role === 'system' ? request.messages[0].content : '', model, messages: history, tools: [] },
+    initialState: { systemPrompt: request.messages[0]?.role === 'system' ? request.messages[0].content : '', model, messages: history, tools },
     getApiKey: () => request.secret || 'loopback-no-auth',
-    streamFn: (selectedModel, context, options) => streamSimple(selectedModel, context, {
+    streamFn: (selectedModel, context, options) => {
+      if (++modelTurns > (request.toolsVersion === 1 ? 8 : 1)) throw safeError('turn_limit');
+      turnUsageSeen = false;
+      return streamSimple(selectedModel, context, {
       ...options, apiKey: request.secret || 'loopback-no-auth', env: {}, fetch: fetchBounded,
       ...(streamLoopback ? { onProviderStreamEvent } : {}),
-      maxTokens: request.gatewayToken ? request.maxOutputTokens : 1024, maxRetries: 0, timeoutMs: timeout, cacheRetention: 'none'
-    }),
-    beforeToolCall: () => { toolRequested = true; agent.abort(); return { block: true, reason: 'Tools are disabled' }; },
+      maxTokens: request.gatewayToken ? request.maxOutputTokens : 1024, maxRetries: 0, timeoutMs: request.gatewayToken ? request.timeoutSeconds * 1000 : timeout, cacheRetention: 'none'
+    }); },
+    beforeToolCall: ({ toolCall }) => { if (request.toolsVersion === 1 && ['read_file', 'write_file'].includes(toolCall.name)) return; toolRequested = true; agent.abort(); return { block: true, reason: 'Tools are disabled' }; },
     identity: { attribution: null }
   });
   agent.subscribe(event => {
     if ((event.type === 'message_update' || event.type === 'message_end') && event.message?.role === 'assistant') {
-      if (event.message.content.some(x => x.type === 'toolCall')) { toolRequested = true; agent.abort(); }
+      if (event.message.content.some(x => x.type === 'toolCall' && (request.toolsVersion !== 1 || !['read_file', 'write_file'].includes(x.name)))) { toolRequested = true; agent.abort(); }
       const length = event.message.content.reduce((n, x) => n + Buffer.byteLength(x.text ?? x.thinking ?? ''), 0);
       if (length > MAX_TEXT) agent.abort();
     }
@@ -153,7 +190,7 @@ async function respond(request) {
     if (result?.role !== 'assistant' || result.stopReason !== 'stop') throw safeError('provider_error');
     const text = result.content.filter(x => x.type === 'text').map(x => x.text).join('');
     if (!text.trim() || Buffer.byteLength(text) > MAX_TEXT || (request.secret && text.includes(request.secret))) throw safeError('provider_error');
-    const resultFrame = { version: 1, ok: true, text };
+    const resultFrame = { version: 1, ok: true, text: request.toolsVersion === 1 ? visibleText : text };
     if (streamLoopback && !request.gatewayToken && measuredUsage && Buffer.byteLength(JSON.stringify(resultFrame) + '\n') <= 131072) {
       await writeProgress(measuredUsage);
     }

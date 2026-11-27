@@ -89,7 +89,7 @@ public final class AppFileAccess {
                 offset += count
             }
         }
-        guard fsync(fd) == 0, renameat(directory, temporary, directory, name) == 0 else { throw AppSDKError.system(errno) }
+        guard fsync(fd) == 0, renameat(directory, temporary, directory, name) == 0, fsync(directory) == 0 else { throw AppSDKError.system(errno) }
     }
 }
 private func systemRead(_ fd: Int32, _ ptr: UnsafeMutableRawPointer, _ size: Int) -> Int {

@@ -193,3 +193,36 @@ test('gateway reports measured usage before a later upstream stream failure', as
     assert.ok(frames.some(frame => frame.event === 'usage' && frame.input === 11 && frame.output === 3));
   });
 });
+
+test('host tools wait for approval then continue with a fresh model capability and cumulative usage', async () => {
+  const first = 'a'.repeat(72), second = 'b'.repeat(72), callback = 'c'.repeat(72);
+  let turns = 0, polls = 0;
+  await fixture(async (req, res) => {
+    let raw = ''; for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    if (req.url === '/v1/tools') {
+      assert.equal(req.headers.authorization, `Bearer ${callback}`);
+      assert.deepEqual(body, { id: 'call_1', tool: 'write_file', arguments: { path: 'state/note', text: 'approved text' } });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(++polls === 1 ? { state: 'pending', approvalID: 'approval-1' } : { state: 'completed', text: 'Written 13 UTF-8 bytes.' }));
+      return;
+    }
+    turns++;
+    assert.equal(req.headers.authorization, `Bearer ${turns === 1 ? first : second}`);
+    assert.equal(body.tools.length, 2);
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'x-agentx-next-token': second });
+    const delta = turns === 1 ? { content: 'Planning. ', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'write_file', arguments: JSON.stringify({ path: 'state/note', text: 'approved text' }) } }] } : { content: 'Owner approved and write completed.' };
+    if (turns === 2) assert.ok(body.messages.some(x => x.role === 'tool' && x.content.includes('Written')));
+    for (const frame of [{ choices: [{ index: 0, delta, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: turns === 1 ? 'tool_calls' : 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } }]) res.write(`data: ${JSON.stringify(frame)}\n\n`);
+    res.end('data: [DONE]\n\n');
+  }, async base => {
+    const result = await run({ ...request(base), secret: '', gatewayToken: first, toolToken: callback, toolsVersion: 1, runTimeoutSeconds: 300, maxOutputTokens: 100, timeoutSeconds: 10 }, { stream: true });
+    const frames = result.out.trim().split('\n').map(JSON.parse);
+    assert.deepEqual(frames.at(-1), { version: 1, ok: true, text: 'Planning. Owner approved and write completed.' });
+    assert.deepEqual(frames.filter(x => x.event === 'usage'), [{ event: 'usage', input: 10, output: 2 }, { event: 'usage', input: 20, output: 4 }]);
+    assert.equal(result.err, '');
+  });
+  assert.equal(turns, 2); assert.equal(polls, 2);
+});

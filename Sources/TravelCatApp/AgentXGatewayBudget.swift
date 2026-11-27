@@ -10,6 +10,7 @@ final class AgentXGatewayBudget {
     private struct Entry: Codable {
         let appID: String
         let runID: String
+        var parentRunID: String?
         let provider: String
         let model: String
         let day: String
@@ -144,6 +145,7 @@ final class AgentXGatewayBudget {
         }
         for (key, entry) in ledger.entries {
             try AgentXPackageFiles.validateID(entry.appID); try AgentXPackageFiles.validateID(entry.runID)
+            if let parent = entry.parentRunID { try AgentXPackageFiles.validateID(parent) }
             guard key == entry.appID + "/" + entry.runID, (1...10_000_000).contains(entry.inputCeiling),
                   (1...65_536).contains(entry.outputCeiling), entry.day.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil,
                   !entry.price.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -179,9 +181,10 @@ final class AgentXGatewayBudget {
         }
         return (held, spent)
     }
-    func reserve(appID: String, runID: String, provider: AgentXProvider, model: String, maxOutputTokens: Int) throws {
+    func reserve(appID: String, runID: String, provider: AgentXProvider, model: String, maxOutputTokens: Int, parentRunID: String? = nil) throws {
         guard let policy = try policy() else { return }
         try AgentXPackageFiles.validateID(appID); try AgentXPackageFiles.validateID(runID)
+        if let parentRunID { try AgentXPackageFiles.validateID(parentRunID) }
         guard (1...65_536).contains(maxOutputTokens), let price = policy.prices[provider.id]?[model],
               let models = provider.modelSelection?.models.filter({ $0.id == model }), models.count == 1,
               let metadata = models.first, metadata.enabled, metadata.available, metadata.supportsTextOutput,
@@ -196,7 +199,7 @@ final class AgentXGatewayBudget {
         let today = try day(now(), zone: policy.timeZone)
         let total = try totals(ledger, day: today)
         guard try total.held.adding(total.spent).adding(amount) <= policy.limit else { throw AgentXBudgetFailure.exceeded }
-        ledger.entries[key] = Entry(appID: appID, runID: runID, provider: provider.id, model: model, day: today,
+        ledger.entries[key] = Entry(appID: appID, runID: runID, parentRunID: parentRunID, provider: provider.id, model: model, day: today,
             price: price, inputCeiling: context, outputCeiling: maxOutputTokens, reserved: amount, held: amount)
         try write(ledger)
     }
@@ -235,7 +238,15 @@ final class AgentXGatewayBudget {
         try write(ledger)
     }
     func receipt(appID: String, runID: String) throws -> [String: Any]? {
-        guard let ledger = try load(), let entry = ledger.entries[appID + "/" + runID] else { return nil }
+        guard let ledger = try load() else { return nil }
+        let entries = ledger.entries.values.filter { $0.appID == appID && ($0.runID == runID || $0.parentRunID == runID) }
+        guard let entry = ledger.entries[appID + "/" + runID] ?? entries.first else { return nil }
+        if entries.count > 1 {
+            var reserved = AgentXBudgetMoney.zero, held = AgentXBudgetMoney.zero, actual = AgentXBudgetMoney.zero
+            for item in entries { reserved = try reserved.adding(item.reserved); held = try held.adding(item.held); actual = try actual.adding(item.actual ?? .zero) }
+            return ["status": entries.allSatisfy({ $0.status == .settled }) ? "settled" : "pending", "currency": ledger.currency,
+                    "reserved": reserved.description, "held": held.description, "actual": actual.description, "turns": entries.count]
+        }
         return ["status": entry.status.rawValue, "day": entry.day, "currency": ledger.currency,
                 "reserved": entry.reserved.description, "held": entry.held.description,
                 "actual": entry.actual?.description as Any? ?? NSNull(), "priceSource": entry.price.source, "priceRevision": entry.price.revision]

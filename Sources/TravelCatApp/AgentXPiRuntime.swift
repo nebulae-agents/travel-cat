@@ -62,7 +62,7 @@ struct AgentXPiRuntime: AgentXRunAdapter {
     }
 
     func capabilities(streaming: Bool) -> [String: Bool] {
-        ["start": true, "stop": true, "stream": streaming, "usage": streaming, "tools": false, "step": false]
+        ["start": true, "stop": true, "stream": streaming, "usage": streaming, "tools": streaming, "step": false]
     }
 
     func prepare(provider: AgentXProvider, model: String, secret: String?, messages: [AgentXMessage]) throws -> Data {
@@ -130,13 +130,20 @@ struct AgentXPiRuntime: AgentXRunAdapter {
         guard let nodeURL, let runnerURL,
               FileManager.default.isExecutableFile(atPath: nodeURL.path),
               FileManager.default.isReadableFile(atPath: runnerURL.path) else { throw AgentXPiRuntimeError.missingRuntime }
-        struct GatewayLimits: Decodable { let gatewayToken: String; let timeoutSeconds: Int; let secret: String; let baseURL: String }
+        struct GatewayLimits: Decodable { let gatewayToken: String; let timeoutSeconds: Int; let secret: String; let baseURL: String; let toolsVersion: Int?; let toolToken: String?; let runTimeoutSeconds: Int? }
         var executionTimeout = timeout
         if let limits = try? JSONDecoder().decode(GatewayLimits.self, from: payload) {
             guard progress != nil, limits.secret.isEmpty, (1...300).contains(limits.timeoutSeconds),
                   limits.gatewayToken.wholeMatch(of: /[a-f0-9-]{72}/) != nil,
                   let url = URLComponents(string: limits.baseURL), url.scheme == "http", url.host == "127.0.0.1" else { try rejectScopedEndpoint() }
-            executionTimeout = Double(limits.timeoutSeconds) + 5
+            if let version = limits.toolsVersion {
+                guard version == 1, limits.runTimeoutSeconds == 300,
+                      limits.toolToken?.wholeMatch(of: /[a-f0-9-]{72}/) != nil else { try rejectScopedEndpoint() }
+                executionTimeout = 305
+            } else {
+                guard limits.toolToken == nil, limits.runTimeoutSeconds == nil else { try rejectScopedEndpoint() }
+                executionTimeout = Double(limits.timeoutSeconds) + 5
+            }
         }
         guard let sandbox = AgentXPermissionContext.sandbox ?? injectedSandbox else {
             throw AgentXPermissionDenied(operation: "runtime.unscoped")
@@ -199,7 +206,10 @@ private struct PiProgressFrames {
     private var partial = Data()
     private var visible = ""
     private var visibleBytes = 0
-    private var receivedUsage = false
+    var allowsToolTurns = false
+    private var usageCount = 0
+    private var previousInput = 0
+    private var previousOutput = 0
     private var totalBytes = 0
     private(set) var terminal: Data?
 
@@ -236,10 +246,11 @@ private struct PiProgressFrames {
                 visible += delta
                 try deliver(.text(delta))
             case "usage":
-                guard !receivedUsage, let input = frame.input, let output = frame.output, input >= 0, output >= 0 else {
+                guard usageCount < (allowsToolTurns ? 8 : 1), let input = frame.input, let output = frame.output,
+                      input >= previousInput, output >= previousOutput else {
                     throw AgentXPiRuntimeError.invalidResponse
                 }
-                receivedUsage = true
+                usageCount += 1; previousInput = input; previousOutput = output
                 try deliver(.usage(input: input, output: output))
             case nil:
                 guard frame.version == 1, let ok = frame.ok, !ok || frame.text?.utf8.elementsEqual(visible.utf8) == true else {
@@ -318,7 +329,8 @@ private struct PiChildProcess: Sendable {
         let started = ProcessInfo.processInfo.systemUptime
         var sent = 0; var inputClosed = false; var outputEOF = false; var errorEOF = false
         var received = Data()
-        var frames = PiProgressFrames()
+        struct ToolMode: Decodable { let toolsVersion: Int? }
+        var frames = PiProgressFrames(allowsToolTurns: (try? JSONDecoder().decode(ToolMode.self, from: payload).toolsVersion) == 1)
         var failure: (any Error)?
         var terminatedAt: TimeInterval?
         var didKill = false
