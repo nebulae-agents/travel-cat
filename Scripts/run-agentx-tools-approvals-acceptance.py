@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 multi = runpy.run_path(str(HERE / 'run-agentx-desktop-multi-app-acceptance.py'))
 fixture, case = multi['fixture'], multi['case']
 put = multi['pilot']['put']
+READ_TEXT = 'Read fixture: 精确正文\nsecond line\n'
 
 class Model(BaseHTTPRequestHandler):
     def log_message(self, *_): pass
@@ -35,11 +36,22 @@ class Model(BaseHTTPRequestHandler):
         self.server.calls.append((user, second))
         if second:
             assert messages[-1]['tool_call_id'] == 'call_1'
+            content = messages[-1]['content']
+            if isinstance(content, list):
+                assert all(part['type'] == 'text' for part in content)
+                content = ''.join(part['text'] for part in content)
+            if user == 'read':
+                assert content == READ_TEXT, repr(content)
+            elif user == 'approved':
+                assert content == f'Written {len(("approved-" + user).encode())} UTF-8 bytes.', repr(content)
             delta, finish = {'content': 'Tool round trip complete.'}, 'stop'
         else:
             path = {'link': 'state/link', 'hard': 'state/hard'}.get(user, 'state/' + user + '.txt')
+            tool = 'read_file' if user == 'read' else 'write_file'
+            arguments = {'path': path}
+            if tool == 'write_file': arguments['text'] = 'approved-' + user
             delta, finish = {'tool_calls': [{'index': 0, 'id': 'call_1', 'type': 'function', 'function': {
-                'name': 'write_file', 'arguments': json.dumps({'path': path, 'text': 'approved-' + user})}}]}, 'tool_calls'
+                'name': tool, 'arguments': json.dumps(arguments)}}]}, 'tool_calls'
         self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
         try:
             for value in [{'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]},
@@ -60,6 +72,7 @@ def verify(workspace, bundle, server, expiry):
     for app in ('alpha', 'beta'):
         for folder in ('state', 'artifacts'):
             (root / 'apps' / app / folder).mkdir(parents=True, exist_ok=True)
+    (root / 'apps/alpha/state/read.txt').write_text(READ_TEXT, encoding='utf-8')
     marker = root / '.agentxd-pilot.json'; config = json.loads(marker.read_bytes())
     for app in config['apps']: app['runStore'] = 'events-v1'
     put(marker, config)
@@ -89,7 +102,10 @@ globalThis.fetch = async (input, init) => {
     if (!probed) {
       probed = true;
       const fields = JSON.parse(init.body);
-      const altered = {...fields, arguments:{...fields.arguments, text:'tampered'}};
+      const alteredArguments = fields.tool === 'read_file'
+        ? {...fields.arguments, path:'state/tampered.txt'}
+        : {...fields.arguments, text:'tampered'};
+      const altered = {...fields, arguments:alteredArguments};
       const bad = await originalFetch(input, {...init, body:JSON.stringify(altered)});
       if (bad.status !== 400) process.exit(93);
       const cross = await originalFetch(String(input).replace('/apps/alpha/', '/apps/beta/'), init);
@@ -139,6 +155,22 @@ globalThis.fetch = async (input, init) => {
         return case.exchange(endpoint, 'POST', f'/v1/apps/{app}/approvals/{approval["id"]}/decide',
                              {'decision': decision, 'hash': hash_value or approval['hash']})[0]
     with fixture['desktop'](exe, workspace, env) as (process, endpoint):
+        code, read_run = multi['post'](endpoint, 'alpha', 'read', 'read'); case.assertEqual(code, 201)
+        # No owner decision is issued: permitted reads must complete automatically.
+        read_done = wait(lambda: terminal(endpoint, read_run['id']), process, 'read final answer without owner approval')
+        case.assertEqual(read_done['status'], 'completed')
+        case.assertEqual(read_done['response'], 'Tool round trip complete.')
+        case.assertEqual(read_done['usage'], {'inputTokens': 20, 'outputTokens': 4})
+        case.assertEqual(read_done['stopEvidence'], 'confirmedExited')
+        read_records = [a for a in approvals(endpoint) if a['runID'] == read_run['id']]
+        case.assertEqual(len(read_records), 1)
+        read_approval = read_records[0]
+        case.assertEqual(read_approval['tool'], 'read_file')
+        case.assertEqual(read_approval['state'], 'consumed')
+        case.assertEqual(read_approval['outcome'], 'completed')
+        case.assertEqual((root / 'apps/alpha/state/read.txt').read_text(encoding='utf-8'), READ_TEXT)
+        case.assertEqual(Counter(call for call in server.calls if call[0] == 'read'), Counter({('read', False): 1, ('read', True): 1}))
+        print('PASS real Pi read, exact tool result, automatic permission, final answer and cumulative usage', flush=True)
         run, approval = pending(endpoint, process, 'approved')
         case.assertEqual(decide(endpoint, approval, app='beta'), 409)
         case.assertEqual(decide(endpoint, approval, hash_value='changed'), 409)
@@ -210,11 +242,20 @@ globalThis.fetch = async (input, init) => {
     case.assertEqual([e['kind'] for e in app_events], events)
     case.assertTrue(all(e['runID'] == records['approved'][0]['id'] for e in app_events))
     case.assertNotIn('approved-approved', json.dumps(app_journal))
+    read_events = [e for e in app_journal['events'] if e['runID'] == read_run['id']]
+    read_event_order = [e['kind'] for e in read_events]
+    case.assertEqual(read_event_order, ['tool.requested', 'permission.allowed', 'approval.approved', 'permission.allowed', 'approval.consumed', 'tool.result'])
+    case.assertTrue(all(e['id'] == read_approval['id'] and e['tool'] == 'read_file' for e in read_events))
+    case.assertEqual(sum(e['kind'] == 'approval.consumed' for e in read_events), 1)
+    case.assertEqual(read_events[-1]['outcome'], 'completed')
+    case.assertNotIn(json.dumps(READ_TEXT, ensure_ascii=False)[1:-1], json.dumps(app_journal, ensure_ascii=False))
+    case.assertEqual(Counter(call for call in server.calls if call[0] == 'approved'), Counter({('approved', False): 1, ('approved', True): 1}))
+
 
     for name in ('alpha', 'beta'):
         for folder in ('state', 'artifacts'): case.assertFalse((root / 'apps' / name / folder / 'bypass.txt').exists())
-    return {'status': 'passed', 'binarySHA256': hashlib.sha256(exe.read_bytes()).hexdigest(), 'expiryExecuted': expiry, 'desktopStarts': 3, 'modelCalls': len(server.calls), 'approvedEventOrder': events,
-            'checks': ['real Pi tools', 'owner CLI approval', 'zero write while pending', 'one durable consume before write', 'tool result and final answer',
+    return {'status': 'passed', 'binarySHA256': hashlib.sha256(exe.read_bytes()).hexdigest(), 'expiryExecuted': expiry, 'desktopStarts': 3, 'modelCalls': len(server.calls), 'approvedEventOrder': events, 'readEventOrder': read_event_order,
+            'checks': ['real Pi tools', 'read without owner approval', 'exact read and write tool result text', 'read permission events and single consume', 'owner CLI approval', 'zero write while pending', 'one durable consume before write', 'tool result and final answer',
                        'cumulative usage', 'actual direct-write sandbox denial', 'tamper', 'cross-app', 'replay', 'forged owner token', 'denial', 'symlink', 'hardlink', 'cancel', 'restart']}
 
 

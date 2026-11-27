@@ -45,6 +45,15 @@ The CLI escapes non-ASCII/control characters in JSON output. Listing does not ap
 
 ## Verification boundary
 
-`Scripts/run-agentx-tools-approvals-acceptance.py` uses a temporary `.app`, isolated root, installed Node/Pi dependencies read-only, and a local simulated model. It checks pending-with-zero-write, explicit owner CLI approval, one execution, tool result, final model answer, cumulative usage, hostile direct writes receiving OS permission errors, callback tamper/cross-app/replay, forged owner authorization, links, cancellation, restart and real approval expiry. `--skip-expiry` is for development diagnosis only and cannot establish complete acceptance.
+`Scripts/run-agentx-tools-approvals-acceptance.py` uses a temporary `.app`, isolated root, installed Node/Pi dependencies read-only, and a local simulated model. It checks automatic permitted reads with exact returned text, pending-with-zero-write, explicit owner CLI approval, one execution, exact write receipt, final model answer, cumulative usage, hostile direct writes receiving OS permission errors, callback tamper/cross-app/replay, forged owner authorization, links, cancellation, restart and real approval expiry. `--skip-expiry` is for development diagnosis only and cannot establish complete acceptance.
 
 No real supplier, formal installation, production data migration, keychain export, or public merge is part of this verification. Swift/Node tests, isolated end-to-end acceptance, visual Inbox acceptance and publication remain separate claims.
+
+## Local verification, 2026-11-27
+
+- The complete isolated acceptance passed with expiry enabled: three temporary desktop starts and fourteen loopback simulated-model requests. Both read and write continuations validate the exact tool result. App permission/approval/consumption/result ordering was checked, including one durable consumption per successful tool.
+- AgentX regression: XCTest 361 passed and 4 conditionally skipped; Swift Testing 62 passed and 4 conditionally skipped; zero failures. Skips are not counted as acceptance.
+- The mandatory M4 gate passed all 36 tests (13 XCTest and 23 Swift Testing), with no skips: the prior 35 tests plus the new cumulative tool-usage test.
+- Pi runner: 12 passed. Owner CLI: 4 passed. AgentXAppSDK: 14 passed.
+- Path and preview regressions first reproduced the omitted C1 controls, then passed after using Unicode control/format categories. Write body bytes remain unchanged.
+- Specification and independent code reviews found no remaining blocking issue. This is local automated acceptance, not visual Inbox interaction acceptance, a production migration, installation, real-provider verification, or remote publication.
