@@ -26,7 +26,7 @@ struct AgentXToolArguments: Codable, Equatable {
               Set(members.keys) == (tool == "read_file" ? Set(["path"]) : Set(["path", "text"])),
               let fields = try JSONSerialization.jsonObject(with: data) as? [String: String],
               let path = fields["path"], Array(path.utf8) == Array(path.precomposedStringWithCanonicalMapping.utf8),
-              !path.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 || $0.properties.generalCategory == .format || (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) }),
+              !path.unicodeScalars.contains(where: { $0.properties.generalCategory == .control || $0.properties.generalCategory == .format }),
               path.split(separator: "/").first.map({ ["state", "artifacts", "payload"].contains(String($0)) }) == true,
               fields["text"].map({ $0.utf8.count <= 65_536 }) ?? true else { throw AgentXError.corrupt }
         try AgentXPackageFiles.validatePath(path)

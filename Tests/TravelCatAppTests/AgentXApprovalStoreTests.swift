@@ -81,6 +81,29 @@ final class AgentXApprovalStoreTests: XCTestCase {
         XCTAssertThrowsError(try AgentXApprovalStore(root: root).request(appID: "beta", runID: "run-3", arguments: args))
         XCTAssertEqual(try Data(contentsOf: journal), original)
     }
+    func testPathsRejectUnicodeControlsAndFormatsWhileTextPreservesBytes() throws {
+        let forbidden: [UInt32] = [0x00, 0x09, 0x0A, 0x1F, 0x7F, 0x80, 0x85, 0x9F, 0x200B, 0x202E, 0x2066]
+        for codePoint in forbidden {
+            let path = "state/before" + String(UnicodeScalar(codePoint)!) + "after.txt"
+            for tool in ["read_file", "write_file"] {
+                var fields = ["path": path]
+                if tool == "write_file" { fields["text"] = "body" }
+                let data = try JSONSerialization.data(withJSONObject: fields)
+                XCTAssertThrowsError(try AgentXToolArguments(tool: tool, data: data), "\(tool): U+\(String(codePoint, radix: 16))")
+            }
+        }
+        let body = "before\u{80}\u{85}\u{9F}after"
+        let data = try JSONSerialization.data(withJSONObject: ["path": "state/note.txt", "text": body])
+        let arguments = try AgentXToolArguments(tool: "write_file", data: data)
+        XCTAssertEqual(Array(try XCTUnwrap(arguments.text).utf8), Array(body.utf8))
+        XCTAssertEqual(arguments.bytes, body.utf8.count)
+        XCTAssertEqual(arguments.contentDigest, AgentXToolArguments.digest(Data(body.utf8)))
+    }
+    func testApprovalPreviewEscapesControlsAndFormatsButPreservesReadableText() {
+        let input = "正文😀\tline\n\u{00}\u{0D}\u{1F}\u{7F}\u{80}\u{85}\u{9F}\u{200B}\u{202E}\u{2066}"
+        let expected = "正文😀\tline\n\\u0000\\u000d\\u001f\\u007f\\u0080\\u0085\\u009f\\u200b\\u202e\\u2066"
+        XCTAssertEqual(AgentXApprovalInboxView.escaped(input), expected)
+    }
     func testStrictArgumentsAndExpiry() throws {
         for json in [#"{"path":"state/e\u0301"}"#, #"{"path":"../x"}"#, #"{"path":"state//x"}"#, #"{"path":"state/x","path":"state/y"}"#, #"{"path":"state/x","extra":1}"#] {
             XCTAssertThrowsError(try AgentXToolArguments(tool: "read_file", data: Data(json.utf8)), json)
