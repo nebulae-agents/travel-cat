@@ -1,0 +1,1411 @@
+{
+  "approvals" : {
+    "a" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1400\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"friend-approval\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"version\":\"1\"}",
+      "signature" : "42a80d049bef0e3321fcd3c2010d5fde6cd96f0068408eef0e95fde65f06336c73014da599339b9975fd52f5e284ce6e27ee84787d49f8c1de7ddc27a36cac09"
+    },
+    "b" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1400\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "03d5dfb61439a0b895ccfcc64b0f5f61892c4483482d72f6b93358c47c4537c71afe62b8fa25dc1977016c3bfee5e922f89caa192e052c0eb49536d253694a0e"
+    },
+    "deny" : {
+      "block" : "{\"decision\":\"deny\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1400\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "b596f8b94d87ccbf02a8300389e5a3c53cf84c0b3349d303e63a44e430f5d7a1cdbf67cc75e6656f2d5c01d26720ce2504461e4767b9c578ac1a85c2745bdb0c"
+    },
+    "expired" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"500\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "1f36c888e3a4fa69f88041bc2043c3e5ceb7eb3aa9b03da175f94a0a6723aeea034a8a8f48a570e49af663576266fdcc95d91556daffbb0cfb80613335b0e809"
+    },
+    "outlivesEdge" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1600\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "f6ee0be5ccc3e91758ef3e10d9950a084c35298f92d1a360be827a13c160e52018ccfaf7ce5e43788065a122a0e4dde7bcdea046fb079bfd6d7fc09ad864840d"
+    },
+    "sameA" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"37965ee48862b8e2641d329f428231b80d56e4de1e3de950ca18a0f6fcdfb086\",\"expires\":\"1400\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"friend-approval\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"version\":\"1\"}",
+      "signature" : "6a5e7bd5714beea132fc150cffd82312c6ec025abd0ec0c6e66693bbc33fdaea04b874e92ba50f16940a4712d175e68b047cce68b776ac8811c64737e71c3108"
+    },
+    "sameSibling" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"37965ee48862b8e2641d329f428231b80d56e4de1e3de950ca18a0f6fcdfb086\",\"expires\":\"1400\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"friend-approval\",\"pet\":\"pet1-01b921eeeceb9deaa9eec9dcad7bdc31f41dc0d6aa81a4dec5e86627edc306c6\",\"version\":\"1\"}",
+      "signature" : "0c3712c241626287a4f735f651836bb408639acebdfdd95ef290b0325b35ff39e339f1d63a5d899e5e5090f92733a17ad7d4f6649aba903877975e6dfc6ca00f"
+    },
+    "shortCertA" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"60498ae6f5341ac5f9b51c751f56c62a95a52c6ddb5d18c7a973d5bc39471f13\",\"expires\":\"1400\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"friend-approval\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"version\":\"1\"}",
+      "signature" : "8118f7fe6477c6fd3f3a878b77a9867be4aeb7c736749923817e785f56b357f8aad5d5e5222e641a10623b4929cbddc3c55caa65121f604ded0bb5ee92c20f0b"
+    },
+    "shortCertB" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"60498ae6f5341ac5f9b51c751f56c62a95a52c6ddb5d18c7a973d5bc39471f13\",\"expires\":\"1400\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "224e1cf8074fbed25e3504b098875aa6040d4a08cf9e117310d411f4b62ae6cdb095e4c162ec32955432b7d04e69c2b0af0c447ea3d6c5d83a0b4d866844fb0d"
+    },
+    "tamper" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1401\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "03d5dfb61439a0b895ccfcc64b0f5f61892c4483482d72f6b93358c47c4537c71afe62b8fa25dc1977016c3bfee5e922f89caa192e052c0eb49536d253694a0e"
+    },
+    "unscoped" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1400\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"version\":\"1\"}",
+      "signature" : "0c99a4ffe64b5813683b30b1a52d15bca264973318888489792f050631fd8a8496c6a1574477a4a4cd04decf4b987b81b071241489fc558739d582c722dda706"
+    },
+    "wrongOwner" : {
+      "block" : "{\"decision\":\"approve\",\"edgeHash\":\"d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575\",\"expires\":\"1400\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"friend-approval\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+      "signature" : "ff5439406de7735766c872745592799841f6c456dd663f4f2e47f6a20a77b359ffc8888617861bc1b0ab2a51715c5a70c8b18523db8bb3174441bc5a97320a08"
+    }
+  },
+  "certificateCases" : [
+    {
+      "certificate" : "a",
+      "expected" : true,
+      "name" : "valid",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "a",
+      "expected" : true,
+      "name" : "not-before-inclusive",
+      "now" : 100,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "a",
+      "expected" : false,
+      "name" : "before-validity",
+      "now" : 99,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "a",
+      "expected" : false,
+      "name" : "expiry-exclusive",
+      "now" : 2000,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "a",
+      "expected" : false,
+      "name" : "untrusted-root",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "a",
+      "expected" : false,
+      "name" : "revoked-pet",
+      "now" : 500,
+      "revokedPets" : [
+        "pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040"
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8"
+      ]
+    },
+    {
+      "certificate" : "invertedValidity",
+      "expected" : false,
+      "name" : "invertedValidity",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "overflowTime",
+      "expected" : false,
+      "name" : "overflowTime",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "uppercaseKey",
+      "expected" : false,
+      "name" : "uppercaseKey",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "missingField",
+      "expected" : false,
+      "name" : "missingField",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "wrongPetID",
+      "expected" : false,
+      "name" : "wrongPetID",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "wrongHomeID",
+      "expected" : false,
+      "name" : "wrongHomeID",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "unknownField",
+      "expected" : false,
+      "name" : "unknownField",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "leadingZero",
+      "expected" : false,
+      "name" : "leadingZero",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "shortKey",
+      "expected" : false,
+      "name" : "shortKey",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "version",
+      "expected" : false,
+      "name" : "version",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "wrongSigner",
+      "expected" : false,
+      "name" : "wrongSigner",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "petDelegation",
+      "expected" : false,
+      "name" : "petDelegation",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "tamper",
+      "expected" : false,
+      "name" : "tamper",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "whitespace",
+      "expected" : false,
+      "name" : "whitespace",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    },
+    {
+      "certificate" : "duplicate",
+      "expected" : false,
+      "name" : "duplicate",
+      "now" : 500,
+      "revokedPets" : [
+
+      ],
+      "trustedKeys" : [
+        "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+        "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7"
+      ]
+    }
+  ],
+  "certificates" : {
+    "a" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "d945eb38736ec624aee10b708e4bc24b7df1164dffcb279d30e7f317a30d4d0200327eb4a808abe94e200309464fdaf14fb09edaee8320ac6d6b13ce3a1b870e"
+    },
+    "b" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"petKey\":\"cd14b37f956e953194ff7fb73b3d81dcc561d61a7538094b7c3e1a643ee5f3aa\",\"version\":\"1\"}",
+      "signature" : "b0f8aab8b272bc342e86511374edd91c62a693cb2541ca6a9efd02331cbee28370b1301ac7bce54400fbbdd8b58dedfa75b02d7a61df816e3b6c4cc501b60c03"
+    },
+    "duplicate" : {
+      "block" : "{\"kind\":\"pet-certificate\",\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "d945eb38736ec624aee10b708e4bc24b7df1164dffcb279d30e7f317a30d4d0200327eb4a808abe94e200309464fdaf14fb09edaee8320ac6d6b13ce3a1b870e"
+    },
+    "invertedValidity" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"3000\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "678e40a77d7b2086173aea08662ea079cafb093bdd3ae2f3f8a0b41ee6d6051994d8b9ad973673f1857701626cce18c7895fc47aaaf79ece5704254b6593450c"
+    },
+    "leadingZero" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"0100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "ca2688e945c4c012d6804162b7440f90cb3bc00fd2a8d776100a24f3236b15b132ee99036e08cff54a3d57982e9329e689f5f9ae7e7537a9fc9d2aa1563ee406"
+    },
+    "missingField" : {
+      "block" : "{\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "f98e631f49f3f9104e99a1532b96fb5d913155589becf264ecdcb87ed06593e5369289ffcb0f8b1292d3b3081dd86f5105610365cc6e3f09b0c2dfcc4cecf901"
+    },
+    "overflowTime" : {
+      "block" : "{\"expires\":\"999999999999999999999999999\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "e8eb77765aecbda8bca7e7d91d4f048361f3c9d2d174dc5c3d36f5ff4a971dd9de90c378987761170dd555cf7c574321dae80cd7f7bb4d4ffe414a88fd1b4e02"
+    },
+    "petDelegation" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "bc303d9eb7f3a6b7546da0ed0aaadd0f658bdf11372bd92ffc16e76161abec447bb8002e59d1d2cc091a08d9a140871a8566c04acffab674e9feba3a60821e06"
+    },
+    "replacement" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7\",\"pet\":\"pet1-9e388abdb6d0f8a1769ed65e2a2fea3868b8e7648c2ad65b5759a4f0e59c4d93\",\"petKey\":\"dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8\",\"version\":\"1\"}",
+      "signature" : "76a6640ea4f4976251b73f62524addae51f5b76608bb626fdf9dda7004af9c939add1eaf3371bae1d4a32bae193d2ae736b25389ee8bf2295f8945cdeae64d0c"
+    },
+    "shortKey" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"00\",\"version\":\"1\"}",
+      "signature" : "eb30235d4ded47e9582485a94fa0eab56d22460d73e01783e6b866852d732668c64c12b949ea57c6157d812972fb0fef82ef867eef9d7d94c0a07ac74cbe0506"
+    },
+    "shortLived" : {
+      "block" : "{\"expires\":\"400\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "22f6b457fb48d06512d49527586bca022674296961f203dd1d24ac02886f7a779bea4394d5cc13ee1e2f9a7e0c0153664518c1f1670058edbca89706dcab6d09"
+    },
+    "sibling" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-01b921eeeceb9deaa9eec9dcad7bdc31f41dc0d6aa81a4dec5e86627edc306c6\",\"petKey\":\"4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4\",\"version\":\"1\"}",
+      "signature" : "374f9023835ad8606c415d8c9f1a58a681d85747e2b6adf6f43e9cadfd2462da793de520957ae1fea59c807f7ce93f69134e8e3c60b075d949ab736d3de03c08"
+    },
+    "tamper" : {
+      "block" : "{\"expires\":\"2001\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "d945eb38736ec624aee10b708e4bc24b7df1164dffcb279d30e7f317a30d4d0200327eb4a808abe94e200309464fdaf14fb09edaee8320ac6d6b13ce3a1b870e"
+    },
+    "unknownField" : {
+      "block" : "{\"expires\":\"2000\",\"extra\":\"x\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "9ffbd5d636e6e7d1cd2b6ee8c93a1e9af7bc61e3026c651eadcfd1c4ec4dff06d82061bebef64727f2b9a2bd8e2dbda5ac75bfad99e8f2562d2ecaa961efb307"
+    },
+    "uppercaseKey" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03A107BFF3CE10BE1D70DD18E74BC09967E4D6309BA50D5F1DDC8664125531B8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "0f310396c8c90047b453cfe1b98393d400e1f7f0df4673c3134dfbec34d0e24001d155e6a59c7a11a2b1892a942e45f83e93c6263c690083bf1a6eeb93e03c0a"
+    },
+    "version" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"2\"}",
+      "signature" : "7948aa0f88a0b3d5e959df9a42de53fa716e7ab2549c005aac7c8360c70d283dece58e148da97475b577af522801fec99a688e194f5481c0e6d7fa3468716002"
+    },
+    "whitespace" : {
+      "block" : " {\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "d945eb38736ec624aee10b708e4bc24b7df1164dffcb279d30e7f317a30d4d0200327eb4a808abe94e200309464fdaf14fb09edaee8320ac6d6b13ce3a1b870e"
+    },
+    "wrongHomeID" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "0bebd4bdf05bdf2b6ed7e37d6dbafd9f1a90f5f1a1bea7a3620406cc5c369d8f46d9e9191015666e696072a334674c3cf5b0e64c985c4f819c6fa5c3ee4b990b"
+    },
+    "wrongPetID" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "69eed23159cd2caca5475a9950da71d9f4d047e74b6728f5ed95a47e21a2a8574249d2b0d5da26500fd2cb4dca2819ff86c4c201f0cb9226e09637b7e1dcbe05"
+    },
+    "wrongSigner" : {
+      "block" : "{\"expires\":\"2000\",\"home\":\"home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9\",\"kind\":\"pet-certificate\",\"notBefore\":\"100\",\"ownerKey\":\"03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8\",\"pet\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petKey\":\"174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5\",\"version\":\"1\"}",
+      "signature" : "c4cb5245010cb7c7443702473e6851c7cb2840a02561827443bd137097916f9b6da6a54c56732764e798a02bdedb48d4a78f474866b7acb79ddea999586fff05"
+    }
+  },
+  "distanceCases" : [
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "other"
+      ],
+      "expected" : 0,
+      "name" : "different-layer-8"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "other",
+        "nest"
+      ],
+      "expected" : 0,
+      "name" : "different-layer-7"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-583f7e9b5c256c9781982858f43338145bf1824f23b901bb82b6a4ba120f8cdf",
+        "door",
+        "nest"
+      ],
+      "expected" : 3600,
+      "name" : "different-layer-6"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "other",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 10800,
+      "name" : "different-layer-5"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "other",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 28800,
+      "name" : "different-layer-4"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "other",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 86400,
+      "name" : "different-layer-3"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "other",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 172800,
+      "name" : "different-layer-2"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "other",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 172800,
+      "name" : "different-layer-1"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "other",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 172800,
+      "name" : "different-layer-0"
+    },
+    {
+      "a" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "b" : [
+        "galaxy",
+        "system",
+        "planet",
+        "country",
+        "region",
+        "city",
+        "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+        "door",
+        "nest"
+      ],
+      "expected" : 0,
+      "name" : "identical"
+    }
+  ],
+  "edgeCases" : [
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : true,
+      "name" : "bilateral-active",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : true,
+      "name" : "duplicate-delivery-idempotent",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "missing-second",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "missing-first",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "no-approvals",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "wrongOwner"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "wrongOwner",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "outlivesEdge"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "outlivesEdge",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "expired"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "expired",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "deny"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "deny",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "unscoped"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "unscoped",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "tamper"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "tamper",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "edge-expired",
+      "now" : 1500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "approval-expiry-exclusive",
+      "now" : 1400,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "certificate-and-edge-expired",
+      "now" : 2000,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "shortCertA",
+        "shortCertB"
+      ],
+      "certificates" : [
+        "shortLived",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "shortCertificate",
+      "expected" : true,
+      "name" : "short-certificate-before-expiry",
+      "now" : 399,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "shortCertA",
+        "shortCertB"
+      ],
+      "certificates" : [
+        "shortLived",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "shortCertificate",
+      "expected" : false,
+      "name" : "certificate-expired-edge-approvals-valid",
+      "now" : 400,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "pet-revoked",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+        "pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8"
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : true,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "durable-denial",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "durable-revocation",
+      "now" : 500,
+      "revokedEdge" : true,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "unknownField",
+      "expected" : false,
+      "name" : "unknownField",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "unsorted",
+      "expected" : false,
+      "name" : "unsorted",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "samePet",
+      "expected" : false,
+      "name" : "samePet",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "tamperedCertHash",
+      "expected" : false,
+      "name" : "tamperedCertHash",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "b"
+      ],
+      "denied" : false,
+      "edge" : "abReplay",
+      "expected" : false,
+      "name" : "cross-edge-replay",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "replacement"
+      ],
+      "denied" : false,
+      "edge" : "ab",
+      "expected" : false,
+      "name" : "certificate-replaced",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "a",
+        "b"
+      ],
+      "certificates" : [
+        "a",
+        "replacement"
+      ],
+      "denied" : false,
+      "edge" : "replacement",
+      "expected" : false,
+      "name" : "replacement-pet-no-inheritance",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "sameA",
+        "sameSibling"
+      ],
+      "certificates" : [
+        "a",
+        "sibling"
+      ],
+      "denied" : false,
+      "edge" : "sameHome",
+      "expected" : true,
+      "name" : "same-home-two-approvals",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "sameA"
+      ],
+      "certificates" : [
+        "a",
+        "sibling"
+      ],
+      "denied" : false,
+      "edge" : "sameHome",
+      "expected" : false,
+      "name" : "same-home-single-approval",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    },
+    {
+      "approvals" : [
+        "sameA",
+        "sameA"
+      ],
+      "certificates" : [
+        "a",
+        "sibling"
+      ],
+      "denied" : false,
+      "edge" : "sameHome",
+      "expected" : false,
+      "name" : "same-home-reused-approval",
+      "now" : 500,
+      "revokedEdge" : false,
+      "revokedPets" : [
+
+      ]
+    }
+  ],
+  "edgeHashes" : {
+    "ab" : "d73ada178f88bda847bb62182f31376e7f7a8c76b675af2b65f91d78576d4575",
+    "abReplay" : "614ccde8e34b82f1a9806de9f11f40f52b392890162af686449d949c8bb3a246",
+    "replacement" : "67c87a0fe0cd1bc410f3df29ae7c0a43ff3eb43600c6ca99eecd02d307eb2046",
+    "sameHome" : "37965ee48862b8e2641d329f428231b80d56e4de1e3de950ca18a0f6fcdfb086",
+    "samePet" : "6b43cd352d2f0db75ed293a139a9921a925a874f7ecb531a73ffe9aedac2e462",
+    "shortCertificate" : "60498ae6f5341ac5f9b51c751f56c62a95a52c6ddb5d18c7a973d5bc39471f13",
+    "tamperedCertHash" : "0bd274fd43cffe9cfac99e3ded41cfd95d42031c9cb7a74a5f51701c84242c5f",
+    "unknownField" : "33400b81472a96af9510c51bbd67ae49086f7e6a6ee7b5b2ff951d64aadeca62",
+    "unsorted" : "1b29bc482b698a7e8b739f3a5d1ae5792ee2413c8582e4e78a743e4f28efc488"
+  },
+  "edges" : {
+    "ab" : "{\"certHashA\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-001\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+    "abReplay" : "{\"certHashA\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-002\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+    "replacement" : "{\"certHashA\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"certHashB\":\"8c28df4afd0d50c0c4b53c269a73e18a6609c0c3172332c854004fa013e2e015\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-004\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-9e388abdb6d0f8a1769ed65e2a2fea3868b8e7648c2ad65b5759a4f0e59c4d93\",\"version\":\"1\"}",
+    "sameHome" : "{\"certHashA\":\"376337df76d3e5444a8f117603cad86532135fe97a76c949e1c02a85279a0ab5\",\"certHashB\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-003\",\"petA\":\"pet1-01b921eeeceb9deaa9eec9dcad7bdc31f41dc0d6aa81a4dec5e86627edc306c6\",\"petB\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"version\":\"1\"}",
+    "samePet" : "{\"certHashA\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-001\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"version\":\"1\"}",
+    "shortCertificate" : "{\"certHashA\":\"e890eab131d4181bddc3cab8c527066ccac5f626c69b85a35c79abc8d413a53a\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-005\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+    "tamperedCertHash" : "{\"certHashA\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-001\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+    "unknownField" : "{\"certHashA\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"extra\":\"x\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-001\",\"petA\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"petB\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"version\":\"1\"}",
+    "unsorted" : "{\"certHashA\":\"f864d5363d04ff8b14fade461e49d10975e4bbc648265028dbc92deebf9e982f\",\"certHashB\":\"81dde4dcc1cae58c90ac4adce2bd5592c922113293d1e7556d89bf6edcd932ea\",\"expires\":\"1500\",\"kind\":\"friend-edge\",\"nonce\":\"fixture-request-001\",\"petA\":\"pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8\",\"petB\":\"pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040\",\"version\":\"1\"}"
+  },
+  "generatedDistanceExpectedByFirstDifference" : [
+    172800,
+    172800,
+    172800,
+    86400,
+    28800,
+    10800,
+    3600,
+    0,
+    0
+  ],
+  "identities" : [
+    {
+      "homeID" : "home1-3de6c0ae7dc533297f49586c571a7cdc00904aac1151d7a564ddc18d7e389ab9",
+      "name" : "ownerA",
+      "petID" : "pet1-2ad75bf44bf5dcfadcc1d80ba80c97cb4a33210e70dc3e7fc0498a23dddbe182",
+      "plotID" : "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "publicKey" : "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+      "seed" : "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "homeID" : "home1-dc3e5eabd5595018f1892a6902ed70762b2803eeb174b60762b3f1d70d3a182b",
+      "name" : "ownerB",
+      "petID" : "pet1-8f9b7c8da5c03f4c750eff2a2729cad10c9ecb563cff454c34878501319b3666",
+      "plotID" : "plot1-583f7e9b5c256c9781982858f43338145bf1824f23b901bb82b6a4ba120f8cdf",
+      "publicKey" : "29acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7",
+      "seed" : "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+    },
+    {
+      "homeID" : "home1-b310c09882371ef4993b502dcc5a908c50a20c9e0f6e2bf485dc3666b82cfdb0",
+      "name" : "ownerC",
+      "petID" : "pet1-5437e513967400cda9bf6022dadb52ad8203480b46e5e7ff9e5903f987423ffc",
+      "plotID" : "plot1-0f5b86c780f8978ae9f06011e7361c3d29f1500d853a6f22b7cac3f71ddd96fc",
+      "publicKey" : "2543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d",
+      "seed" : "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
+    },
+    {
+      "homeID" : "home1-dc9d31e272309fba0a6e88f29e2118e831db525b604aeb09430f14e12c235253",
+      "name" : "petA",
+      "petID" : "pet1-8e61bf51a3348a79ee9cbfc368ae85298921ea4848524c243256d0c2b8a73040",
+      "plotID" : "plot1-7c48f8196b742af8964f104915d59bbff25a11b9801d52d072fcb3364759efe3",
+      "publicKey" : "174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5",
+      "seed" : "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+    },
+    {
+      "homeID" : "home1-4c13334d7265f1d2ba461b72a25085827d9e0120d125caf85b6596d71b19986f",
+      "name" : "petB",
+      "petID" : "pet1-966a0014146199c78e79cdf48f99dd9f475c58024040b4a5aae8a467f6dfa8f8",
+      "plotID" : "plot1-0b89bdc57ac3d3bfa5a0cb36aed0c15a38c9d9c26a3acc1b1ae8dbf93fa101fa",
+      "publicKey" : "cd14b37f956e953194ff7fb73b3d81dcc561d61a7538094b7c3e1a643ee5f3aa",
+      "seed" : "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+    },
+    {
+      "homeID" : "home1-cadef31ae556051775a8c4b6028896f26255beff679ff0632c7d5ddf458a3af3",
+      "name" : "siblingA",
+      "petID" : "pet1-01b921eeeceb9deaa9eec9dcad7bdc31f41dc0d6aa81a4dec5e86627edc306c6",
+      "plotID" : "plot1-81033a1a16a7b07244ad08bafc9778c299ed24919d199b179b4d5ec43134a141",
+      "publicKey" : "4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4",
+      "seed" : "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
+    },
+    {
+      "homeID" : "home1-610a3579e8ac5add3c4c670466b8c5f0041861ee22998f6e62da80566aa11290",
+      "name" : "replacementB",
+      "petID" : "pet1-9e388abdb6d0f8a1769ed65e2a2fea3868b8e7648c2ad65b5759a4f0e59c4d93",
+      "plotID" : "plot1-17655a4955cb5947abed80e317f2fd1017fe62bffb21b7aa73e1b582ade7af13",
+      "publicKey" : "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+      "seed" : "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
+    }
+  ],
+  "invalidAddresses" : [
+    [
+      "galaxy",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "door"
+    ],
+    [
+      "galaxy",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "door",
+      "nest",
+      "extra"
+    ],
+    [
+      "",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "door",
+      "nest"
+    ],
+    [
+      "\n",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "door",
+      "nest"
+    ],
+    [
+      "城市",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "door",
+      "nest"
+    ],
+    [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-9c22d3cb643c927df983fc53efb33e98978f52d063945fd16bf13df2af4f6caf",
+      "door",
+      "nest"
+    ],
+    [
+      "galaxy",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-abc",
+      "door",
+      "nest"
+    ],
+    [
+      "galaxy",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "door",
+      "nest"
+    ],
+    [
+      "galaxy",
+      "system",
+      "planet",
+      "country",
+      "region",
+      "city",
+      "plot2-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "door",
+      "nest"
+    ]
+  ],
+  "warning" : "PUBLIC TEST-ONLY SEEDS; NEVER USE FOR REAL IDENTITIES"
+}
