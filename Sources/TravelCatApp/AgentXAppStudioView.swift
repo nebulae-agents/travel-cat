@@ -5,6 +5,7 @@ struct AgentXExperienceEditSession: Codable {
     var configuration: AgentXAppExperience
     var expected: AgentXAppExperience?
     var baseline: AgentXAppExperience
+    var configurationRevision: Int? = nil
 }
 
 /// All application backstage sections use one draft and one optimistic save boundary.
@@ -16,10 +17,12 @@ struct AgentXAppStudioView: View {
     @State private var draft = AgentXAppExperience()
     @State private var baseline = AgentXAppExperience()
     @State private var expected: AgentXAppExperience?
+    @State private var configurationRevision: Int?
     @State private var saveTask: Task<Void, Never>?
     @State private var notice: String?
     @State private var publishAppID: String?
     @State private var confirmingPublish = false
+    @State private var nameEditor: AgentXApplicationNameEditor?
 
     private var app: AgentXApplication? { controller.state.apps.first { $0.id == editingAppID } }
     private var isDirty: Bool { draft != baseline }
@@ -48,7 +51,20 @@ struct AgentXAppStudioView: View {
                     case .sceneRules: sceneRules
                     case .appModels: modelSettings
                     case .appFiles: files
-                    case .appSettings: presentation
+                    case .appSettings:
+                        if controller.configurationRevision(for: editingAppID) != nil {
+                            AgentXCard {
+                                Text("应用名称").font(.headline)
+                                Text(app.name).textSelection(.enabled)
+                                Button("修改应用名称") {
+                                    guard save() else { return }
+                                    do {
+                                        nameEditor = try AgentXApplicationNameEditor(controller: controller, appID: editingAppID)
+                                    } catch { notice = error.localizedDescription }
+                                }
+                            }
+                        }
+                        presentation
                     default: EmptyView()
                     }
                 } else {
@@ -63,6 +79,12 @@ struct AgentXAppStudioView: View {
             restore(id)
         }
         .onDisappear { _ = save() }
+        .sheet(item: $nameEditor, onDismiss: {
+            if !isDirty { restore(controller.selectedAppID) }
+        }) { editor in
+            AgentXApplicationNameSheet(editor: editor,
+                close: { nameEditor = nil }, saved: { nameEditor = nil })
+        }
         .confirmationDialog("发布应用配置？", isPresented: $confirmingPublish, titleVisibility: .visible) {
             Button("确认发布") { publish() }
             Button("取消", role: .cancel) { publishAppID = nil }
@@ -85,7 +107,8 @@ struct AgentXAppStudioView: View {
                 Text(notice).foregroundStyle(.orange).textSelection(.enabled)
                 HStack {
                     Button("重试保存") { _ = save() }
-                    Button("复制草稿") { copyDraft() }
+                    Button("复制草稿") { _ = copyDraft() }
+                    Button("复制草稿并载入最新") { reloadLatest() }
                 }
             }
         }
@@ -240,8 +263,10 @@ struct AgentXAppStudioView: View {
         if let data = controller.experienceEditorDrafts[appID],
            let session = try? JSONDecoder().decode(AgentXExperienceEditSession.self, from: data) {
             draft = session.configuration; expected = session.expected; baseline = session.baseline
+            configurationRevision = session.configurationRevision ?? (controller.configurationRevision(for: appID) == nil ? nil : -1)
             notice = "已恢复未保存草稿；请重试保存，或复制草稿后处理冲突。"
         } else {
+            configurationRevision = controller.configurationRevision(for: appID)
             let configuration = controller.state.apps.first { $0.id == appID }?.experience
             expected = configuration?.draft
             draft = expected ?? configuration?.published?.configuration ?? AgentXAppExperience()
@@ -261,7 +286,7 @@ struct AgentXAppStudioView: View {
         guard !editingAppID.isEmpty else { return }
         if isDirty {
             controller.experienceEditorDrafts[editingAppID] = try? JSONEncoder().encode(
-                AgentXExperienceEditSession(configuration: draft, expected: expected, baseline: baseline))
+                AgentXExperienceEditSession(configuration: draft, expected: expected, baseline: baseline, configurationRevision: configurationRevision))
         } else { controller.experienceEditorDrafts.removeValue(forKey: editingAppID) }
     }
     @discardableResult private func save() -> Bool {
@@ -269,7 +294,8 @@ struct AgentXAppStudioView: View {
         guard !editingAppID.isEmpty, isDirty else { return true }
         cache()
         do {
-            try controller.saveExperienceDraft(appID: editingAppID, configuration: draft, expectedDraft: expected)
+            try controller.saveExperienceDraft(appID: editingAppID, configuration: draft, expectedDraft: expected, expectedConfigurationRevision: configurationRevision)
+            configurationRevision = controller.configurationRevision(for: editingAppID)
             expected = draft; baseline = draft; notice = nil
             controller.experienceEditorDrafts.removeValue(forKey: editingAppID)
             return true
@@ -278,14 +304,24 @@ struct AgentXAppStudioView: View {
     private func publish() {
         guard publishAppID == editingAppID, save() else { return }
         do {
-            try controller.publishExperience(appID: editingAppID)
+            try controller.publishExperience(appID: editingAppID, expectedConfigurationRevision: configurationRevision)
+            configurationRevision = controller.configurationRevision(for: editingAppID)
             notice = nil
         } catch { notice = error.localizedDescription }
         publishAppID = nil
     }
-    private func copyDraft() {
+    private func reloadLatest() {
+        saveTask?.cancel()
+        do {
+            try controller.reloadConfiguration(editingAppID)
+            guard copyDraft() else { throw AgentXError.invalid("草稿复制失败，当前内容已保留。") }
+            controller.experienceEditorDrafts.removeValue(forKey: editingAppID)
+            restore(editingAppID)
+        } catch { notice = error.localizedDescription }
+    }
+    @discardableResult private func copyDraft() -> Bool {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let bytes = try? encoder.encode(draft), let text = String(data: bytes, encoding: .utf8) else { return }
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+        guard let bytes = try? encoder.encode(draft), let text = String(data: bytes, encoding: .utf8) else { return false }
+        NSPasteboard.general.clearContents(); return NSPasteboard.general.setString(text, forType: .string)
     }
 }

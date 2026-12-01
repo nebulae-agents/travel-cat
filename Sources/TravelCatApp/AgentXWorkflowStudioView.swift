@@ -4,6 +4,7 @@ import AppKit
 private struct AgentXWorkflowEditSession: Codable {
     var definition: AgentXWorkflowDefinition
     var expected: AgentXWorkflowDefinition?
+    var configurationRevision: Int? = nil
 }
 
 @MainActor
@@ -12,6 +13,7 @@ struct AgentXWorkflowStudioView: View {
     @State private var editingAppID = ""
     @State private var draft = AgentXWorkflowDefinition(name: "", steps: [])
     @State private var expected: AgentXWorkflowDefinition?
+    @State private var configurationRevision: Int?
     @State private var notice: String?
     private var prompt: String { controller.studioInputs["workflow:" + editingAppID] ?? "" }
     private var promptBinding: Binding<String> { Binding(get: { prompt }, set: { controller.studioInputs["workflow:" + editingAppID] = $0 }) }
@@ -52,9 +54,10 @@ struct AgentXWorkflowStudioView: View {
                                 .font(.caption)
                             HStack {
                                 Button("重试保存") { _ = save() }
-                                Button("复制草稿") { copyDraft() }
+                                Button("复制草稿") { _ = copyDraft() }
                             }
                         }
+                        Button("复制草稿并载入最新") { reloadLatest() }
                     }
                 }
                 Divider()
@@ -71,7 +74,7 @@ struct AgentXWorkflowStudioView: View {
         .confirmationDialog("发布当前工作流？", isPresented: $confirmPublish, titleVisibility: .visible) {
             Button("发布新版本") {
                 guard save() else { return }
-                do { try controller.publishWorkflow(appID: editingAppID); notice = nil }
+                do { try controller.publishWorkflow(appID: editingAppID, expectedConfigurationRevision: configurationRevision); configurationRevision = controller.configurationRevision(for: editingAppID); notice = nil }
                 catch { notice = error.localizedDescription }
             }
         } message: { Text("之后的新运行使用此版本；进行中的运行保留原版本。") }
@@ -165,8 +168,10 @@ struct AgentXWorkflowStudioView: View {
         saveTask?.cancel(); restoring = true; editingAppID = appID; notice = nil
         if let data = controller.workflowEditorDrafts[appID], let cached = try? JSONDecoder().decode(AgentXWorkflowEditSession.self, from: data) {
             draft = cached.definition; expected = cached.expected
+            configurationRevision = cached.configurationRevision ?? (controller.configurationRevision(for: appID) == nil ? nil : -1)
             notice = "已恢复尚未保存的草稿。"
         } else {
+            configurationRevision = controller.configurationRevision(for: appID)
             expected = controller.state.apps.first { $0.id == appID }?.workflow?.draft
             draft = expected ?? .init(name: "", steps: [])
         }
@@ -183,21 +188,31 @@ struct AgentXWorkflowStudioView: View {
     }
     private func cache() {
         guard isDirty else { controller.workflowEditorDrafts.removeValue(forKey: editingAppID); return }
-        controller.workflowEditorDrafts[editingAppID] = try? JSONEncoder().encode(AgentXWorkflowEditSession(definition: draft, expected: expected))
+        controller.workflowEditorDrafts[editingAppID] = try? JSONEncoder().encode(AgentXWorkflowEditSession(definition: draft, expected: expected, configurationRevision: configurationRevision))
     }
     @discardableResult private func save() -> Bool {
         saveTask?.cancel()
         guard !editingAppID.isEmpty, isDirty else { return true }
         cache()
         do {
-            try controller.saveWorkflowDraft(appID: editingAppID, definition: draft, expectedDraft: expected)
+            try controller.saveWorkflowDraft(appID: editingAppID, definition: draft, expectedDraft: expected, expectedConfigurationRevision: configurationRevision)
+            configurationRevision = controller.configurationRevision(for: editingAppID)
             expected = draft; controller.workflowEditorDrafts.removeValue(forKey: editingAppID); notice = nil
             return true
         } catch { notice = error.localizedDescription; return false }
     }
-    private func copyDraft() {
+    private func reloadLatest() {
+        saveTask?.cancel()
+        do {
+            try controller.reloadConfiguration(editingAppID)
+            guard copyDraft() else { throw AgentXError.invalid("草稿复制失败，当前内容已保留。") }
+            controller.workflowEditorDrafts.removeValue(forKey: editingAppID)
+            restore(editingAppID)
+        } catch { notice = error.localizedDescription }
+    }
+    @discardableResult private func copyDraft() -> Bool {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(draft), let text = String(data: data, encoding: .utf8) else { return }
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+        guard let data = try? encoder.encode(draft), let text = String(data: data, encoding: .utf8) else { return false }
+        NSPasteboard.general.clearContents(); return NSPasteboard.general.setString(text, forType: .string)
     }
 }

@@ -26,6 +26,10 @@ final class AgentXController: ObservableObject {
     @Published var selectedConfigurationRunID: String?
     let hostStorage: AgentXHostStorage?
     let repository: AgentXRepository
+    private weak var configurationWriter: AgentXConfigurationWriter?
+    private var configurationLease: AgentXWriterRootLease?
+    private var configurationSnapshots: [String: AgentXConfigurationSnapshot] = [:]
+    private var pendingConfigurationCommands: [String: AgentXConfigurationCommand] = [:]
     private var pilotConfiguration: AgentXPilot.Configuration?
     var hasPilotApps: Bool { pilotConfiguration != nil }
 
@@ -272,7 +276,7 @@ final class AgentXController: ObservableObject {
     func reloadApplications() throws {
         try requirePackageSnapshotIdle()
         do {
-            var loaded = try repository.load(includePilotRuns: false)
+            var loaded = try repository.load(includePilotRuns: false, configurationLease: configurationLease)
             if let owned = pilotConfiguration?.appIDs {
                 loaded.runs += state.runs.filter { owned.contains($0.appID) }
                 loaded.runs.sort { $0.startedAt < $1.startedAt }
@@ -322,6 +326,7 @@ final class AgentXController: ObservableObject {
     init(repository: AgentXRepository, credentials: any TravelServiceCredentialStoring, respond: Responder? = nil, catalog: AgentXProviderCatalog = .init(), hostStorage: AgentXHostStorage? = nil, autoRefreshCatalogs: Bool = true, piRuntime: AgentXPiRuntime? = nil, gatewayBudget: AgentXGatewayBudget? = nil, gatewayLease: AgentXWriterRootLease? = nil) {
         self.hostStorage = hostStorage
         self.repository = repository
+        self.configurationLease = gatewayLease
         self.runAudit = AgentXRunAudit(root: repository.root, credentials: credentials)
         self.credentials = credentials
         self.catalog = catalog
@@ -345,7 +350,7 @@ final class AgentXController: ObservableObject {
         do {
             if gatewayLease != nil { try AgentXApprovalStore(root: repository.root).recover() }
             pilotConfiguration = try AgentXPilot.configured(at: repository.root)
-            state = try repository.load(includePilotRuns: false)
+            state = try repository.load(includePilotRuns: false, configurationLease: configurationLease)
             stopOperations = try stopStore.load()
             for (id, operation) in stopOperations where operation.status != .stopped || operation.persistenceFailure != nil {
                 applicationStopStates[id] = .unverified("上次停止尚未确认，请重新检查。")
@@ -366,7 +371,7 @@ final class AgentXController: ObservableObject {
                 }
             }
             state.currentAppID = AgentXApplicationPolicy.selection(preferred: state.currentAppID ?? state.singleAppID, in: state)
-            try repository.save(state, preservingRunsFor: pilotConfiguration?.appIDs ?? [])
+            try repository.save(state, preservingRunsFor: pilotConfiguration?.appIDs ?? [], configurationLease: configurationLease)
             isLoaded = true
             selectedAppID = AgentXApplicationPolicy.selection(preferred: state.currentAppID ?? state.singleAppID, in: state) ?? ""
             singleMode = state.singleAppID != nil
@@ -397,14 +402,118 @@ final class AgentXController: ObservableObject {
     var currentInstances: [AgentXInstance] { currentApp == nil ? [] : state.instances.filter { $0.appID == selectedAppID } }
     var currentInstance: AgentXInstance? { currentInstances.first { $0.id == selectedInstanceID } ?? currentInstances.first }
 
+    /// Attach only the service owned by the desktop root lease. Editors keep their
+    /// opening revision separately; accepting a new snapshot never rebases a draft.
+    func attachConfigurationWriter(_ writer: AgentXConfigurationWriter) throws {
+        guard isLoaded else { throw AgentXError.unavailable }
+        var snapshots: [AgentXConfigurationSnapshot] = []
+        for app in state.apps where writer.owns(appID: app.id) { snapshots.append(try writer.snapshot(appID: app.id)) }
+        try writer.rootLease.requireRoot(repository.root)
+        configurationLease = writer.rootLease
+        configurationWriter = writer
+        writer.didChange = { [weak self] snapshot in self?.acceptConfiguration(snapshot) }
+        for snapshot in snapshots { acceptConfiguration(snapshot) }
+    }
+
+    func configurationRevision(for appID: String) -> Int? { configurationSnapshots[appID]?.revision }
+
+    /// Reopening an editor must retain the original request after an uncertain write.
+    func pendingApplicationRename(for appID: String) -> (name: String, revision: Int)? {
+        guard let command = pendingConfigurationCommands[appID],
+              command.operation == .renameApplication, let name = command.name else { return nil }
+        return (name, command.expectedRevision)
+    }
+
+
+    /// Read-only refresh for an explicit editor reload. Never silently retries a
+    /// pending mutation or discards the caller's unsaved draft.
+    func reloadConfiguration(_ appID: String) throws {
+        guard pendingConfigurationCommands[appID] == nil else {
+            throw AgentXError.invalid("上次保存尚未确认，请先重试原操作，再载入最新草稿。")
+        }
+        if try ownsConfiguration(appID) {
+            guard let writer = configurationWriter else { throw AgentXConfigurationError.unavailable }
+            acceptConfiguration(try writer.snapshot(appID: appID))
+        } else { try reloadApplications() }
+    }
+
+
+    private func ownsConfiguration(_ appID: String) throws -> Bool {
+        try repository.configurationOwnedAppIDs().contains(appID)
+    }
+
+    private func acceptConfiguration(_ snapshot: AgentXConfigurationSnapshot) {
+        guard snapshot.revision >= (configurationSnapshots[snapshot.appID]?.revision ?? -1) else { return }
+        configurationSnapshots[snapshot.appID] = snapshot
+        if let index = state.apps.firstIndex(where: { $0.id == snapshot.appID }) { state.apps[index] = snapshot.application }
+        state.instances.removeAll { $0.appID == snapshot.appID }
+        state.instances += snapshot.instances
+        didChange?()
+    }
+
+    private func configurationCommand(appID: String, operation: AgentXConfigurationCommand.Operation,
+                                      expectedRevision: Int? = nil, name: String? = nil, instance: AgentXInstance? = nil,
+                                      workflow: AgentXWorkflowDefinition? = nil, experience: AgentXAppExperience? = nil) throws {
+        guard isLoaded, let writer = configurationWriter, writer.owns(appID: appID),
+              let revision = expectedRevision ?? pendingConfigurationCommands[appID]?.expectedRevision ?? configurationRevision(for: appID) else { throw AgentXConfigurationError.unavailable }
+        var command = AgentXConfigurationCommand(requestID: UUID().uuidString.lowercased(), expectedRevision: revision,
+            operation: operation, name: name, instance: instance, workflowDraft: workflow, experienceDraft: experience)
+        if let pending = pendingConfigurationCommands[appID] {
+            command.requestID = pending.requestID
+            guard command == pending else { throw AgentXError.invalid("上次配置写入尚未确认，请先重试原操作；已有草稿已保留。") }
+        }
+        pendingConfigurationCommands[appID] = command
+        do {
+            _ = try writer.execute(appID: appID, command: command)
+            // A replay returns its historical result; always display the current snapshot.
+            acceptConfiguration(try writer.snapshot(appID: appID))
+            pendingConfigurationCommands[appID] = nil
+        } catch let error as AgentXConfigurationError {
+            switch error {
+            case .conflict(let snapshot):
+                acceptConfiguration(snapshot)
+                pendingConfigurationCommands[appID] = nil
+            case .invalid, .busy, .duplicateRequest, .notFound:
+                pendingConfigurationCommands[appID] = nil
+            case .unavailable: break // preserve the exact key for an uncertain write
+            }
+            throw error
+        }
+    }
+
+    func renameApplication(_ appID: String, name: String, expectedConfigurationRevision: Int? = nil) throws {
+        guard try ownsConfiguration(appID) else { throw AgentXConfigurationError.notFound }
+        try configurationCommand(appID: appID, operation: .renameApplication, expectedRevision: expectedConfigurationRevision, name: name)
+    }
+
     private func commit(_ next: AgentXState) throws {
         guard isLoaded else { throw AgentXError.unavailable }
         let owned = pilotConfiguration?.appIDs ?? []
         guard next.runs.filter({ owned.contains($0.appID) }) == state.runs.filter({ owned.contains($0.appID) }) else {
             throw AgentXError.invalid("试点运行需通过桌面运行接口更新。")
         }
-        try repository.save(next, preservingRunsFor: owned)
-        state = next
+        let configurations = try repository.configurationOwnedAppIDs()
+        guard next.apps.filter({ configurations.contains($0.id) }) == state.apps.filter({ configurations.contains($0.id) }),
+              next.instances.filter({ configurations.contains($0.appID) }) == state.instances.filter({ configurations.contains($0.appID) }) else {
+            throw AgentXError.invalid("应用配置需通过桌面配置命令更新。")
+        }
+        try repository.save(next, preservingRunsFor: owned, configurationLease: configurationLease)
+        var saved = next
+        if !configurations.isEmpty {
+            let latest = try repository.load(includePilotRuns: false, configurationLease: configurationLease)
+            for index in saved.apps.indices where configurations.contains(saved.apps[index].id) {
+                guard let current = latest.apps.first(where: { $0.id == saved.apps[index].id }) else { throw AgentXError.corrupt }
+                saved.apps[index] = current
+            }
+            saved.instances.removeAll { configurations.contains($0.appID) }
+            saved.instances += latest.instances.filter { configurations.contains($0.appID) }
+            for app in latest.apps where configurations.contains(app.id) {
+                guard let metadata = try repository.configurationMetadata(appID: app.id) else { throw AgentXError.corrupt }
+                configurationSnapshots[app.id] = .init(appID: app.id, revision: metadata.revision, application: app,
+                    instances: latest.instances.filter { $0.appID == app.id })
+            }
+        }
+        state = saved
         didChange?()
     }
     private func required(_ text: String, label: String) throws -> String {
@@ -623,31 +732,39 @@ final class AgentXController: ObservableObject {
         _ = selectApplication(app.id)
     }
     func addInstance(name: String, appID: String, definitionID: String, providerID: String, model: String,
-                     definitionRevision: Int? = nil, variables: [String: String]? = nil, credentialProfile: String? = nil) throws {
-        var next = state
-        guard state.providers.contains(where: { $0.id == providerID && $0.enabled && $0.enabledModels.contains(model) }) else { throw AgentXCatalogError.invalidSelection }
-        guard let definition = state.definitions.first(where: { $0.id == definitionID }) else { throw AgentXDefinitionError.unpublished }
-        _ = try definition.publishedDocument(revision: definitionRevision)
-        let instance = AgentXInstance(id: UUID().uuidString.lowercased(), name: try required(name, label: "实例名称"), appID: appID, definitionID: definitionID, providerID: providerID, model: model,
-            definitionRevision: definitionRevision, variables: variables, credentialProfile: credentialProfile?.isEmpty == false ? credentialProfile : nil)
-        next.instances.append(instance)
-        try commit(next)
+                     definitionRevision: Int? = nil, variables: [String: String]? = nil, credentialProfile: String? = nil,
+                     expectedConfigurationRevision: Int? = nil) throws {
+        let pendingID = pendingConfigurationCommands[appID].flatMap { $0.operation == .addInstance ? $0.instance?.id : nil }
+        let instance = AgentXInstance(id: pendingID ?? UUID().uuidString.lowercased(), name: try required(name, label: "实例名称"), appID: appID,
+            definitionID: definitionID, providerID: providerID, model: model, definitionRevision: definitionRevision,
+            variables: variables, credentialProfile: credentialProfile?.isEmpty == false ? credentialProfile : nil)
+        if try ownsConfiguration(appID) {
+            try configurationCommand(appID: appID, operation: .addInstance, expectedRevision: expectedConfigurationRevision, instance: instance)
+        } else {
+            guard state.providers.contains(where: { $0.id == providerID && $0.enabled && $0.enabledModels.contains(model) }) else { throw AgentXCatalogError.invalidSelection }
+            guard let definition = state.definitions.first(where: { $0.id == definitionID }) else { throw AgentXDefinitionError.unpublished }
+            _ = try definition.publishedDocument(revision: definitionRevision)
+            var next = state; next.instances.append(instance); try commit(next)
+        }
         _ = selectApplication(appID)
         selectedInstanceID = instance.id
     }
     func updateInstance(id: String, name: String, appID: String, definitionID: String, providerID: String, model: String,
-                        definitionRevision: Int? = nil, variables: [String: String]? = nil, credentialProfile: String? = nil) throws {
+                        definitionRevision: Int? = nil, variables: [String: String]? = nil, credentialProfile: String? = nil,
+                        expectedConfigurationRevision: Int? = nil) throws {
         guard !isInstanceBusy(id) else { throw AgentXDefinitionError.runningInstance }
-        var next = state
-        guard let index = next.instances.firstIndex(where: { $0.id == id }), next.instances[index].appID == appID else { throw AgentXError.invalid("实例只能保留在原应用中。") }
+        guard let index = state.instances.firstIndex(where: { $0.id == id }), state.instances[index].appID == appID else { throw AgentXError.invalid("实例只能保留在原应用中。") }
+        let instance = AgentXInstance(id: id, name: try required(name, label: "实例名称"), appID: appID, definitionID: definitionID,
+            providerID: providerID, model: model, conversationModel: state.instances[index].conversationModel,
+            definitionRevision: definitionRevision, variables: variables, credentialProfile: credentialProfile?.isEmpty == false ? credentialProfile : nil)
+        if try ownsConfiguration(appID) {
+            try configurationCommand(appID: appID, operation: .updateInstance, expectedRevision: expectedConfigurationRevision, instance: instance)
+            return
+        }
         guard let definition = state.definitions.first(where: { $0.id == definitionID }),
               state.providers.contains(where: { $0.id == providerID && $0.enabled && $0.enabledModels.contains(model) }) else { throw AgentXCatalogError.invalidSelection }
         _ = try definition.publishedDocument(revision: definitionRevision)
-        next.instances[index] = .init(id: id, name: try required(name, label: "实例名称"), appID: appID, definitionID: definitionID,
-            providerID: providerID, model: model, conversationModel: next.instances[index].conversationModel,
-            definitionRevision: definitionRevision, variables: variables,
-            credentialProfile: credentialProfile?.isEmpty == false ? credentialProfile : nil)
-        try commit(next)
+        var next = state; next.instances[index] = instance; try commit(next)
     }
     func setBlackCatEnabled(_ enabled: Bool) throws {
         var next = state
@@ -1117,7 +1234,12 @@ extension AgentXController {
     }
     func previewCharacter(_ prompt: String, instanceID: String) { send(prompt, instanceID: instanceID, purpose: .characterPreview) }
 
-    func saveWorkflowDraft(appID: String, definition: AgentXWorkflowDefinition, expectedDraft: AgentXWorkflowDefinition?) throws {
+    func saveWorkflowDraft(appID: String, definition: AgentXWorkflowDefinition, expectedDraft: AgentXWorkflowDefinition?, expectedConfigurationRevision: Int? = nil) throws {
+        if try ownsConfiguration(appID) {
+            guard pendingConfigurationCommands[appID]?.operation == .saveWorkflowDraft || state.apps.first(where: { $0.id == appID })?.workflow?.draft == expectedDraft else { throw AgentXError.invalid("工作流已更新，请保留草稿并重新加载。") }
+            try configurationCommand(appID: appID, operation: .saveWorkflowDraft, expectedRevision: expectedConfigurationRevision, workflow: definition)
+            return
+        }
         try definition.validate(appID: appID, instances: state.instances, requireRunnable: false)
         var next = state
         guard let index = next.apps.firstIndex(where: { $0.id == appID }), next.apps[index].workflow?.draft == expectedDraft else {
@@ -1128,7 +1250,11 @@ extension AgentXController {
         next.apps[index].workflow = workflow
         try commit(next)
     }
-    func publishWorkflow(appID: String) throws {
+    func publishWorkflow(appID: String, expectedConfigurationRevision: Int? = nil) throws {
+        if try ownsConfiguration(appID) {
+            try configurationCommand(appID: appID, operation: .publishWorkflow, expectedRevision: expectedConfigurationRevision)
+            return
+        }
         var next = state
         guard let index = next.apps.firstIndex(where: { $0.id == appID }), next.apps[index].canRunHostText,
               var workflow = next.apps[index].workflow, let draft = workflow.draft else { throw AgentXError.invalid("请先保存可运行的工作流草稿。") }
@@ -1296,7 +1422,12 @@ extension AgentXController {
     func softStopAll() { cancelAll() }
     func sendUsageRequest(_ text: String, instanceID: String) { send(text, instanceID: instanceID, purpose: .usageAssistant) }
 
-    func saveExperienceDraft(appID: String, configuration: AgentXAppExperience, expectedDraft: AgentXAppExperience?) throws {
+    func saveExperienceDraft(appID: String, configuration: AgentXAppExperience, expectedDraft: AgentXAppExperience?, expectedConfigurationRevision: Int? = nil) throws {
+        if try ownsConfiguration(appID) {
+            guard pendingConfigurationCommands[appID]?.operation == .saveExperienceDraft || state.apps.first(where: { $0.id == appID })?.experience?.draft == expectedDraft else { throw AgentXError.invalid("应用草稿已更新，请保留草稿并重新加载。") }
+            try configurationCommand(appID: appID, operation: .saveExperienceDraft, expectedRevision: expectedConfigurationRevision, experience: configuration)
+            return
+        }
         try configuration.validate(appID: appID, instances: state.instances, providers: state.providers, requireRunnable: false)
         var next = state
         guard let i = next.apps.firstIndex(where: { $0.id == appID }), next.apps[i].experience?.draft == expectedDraft else {
@@ -1306,7 +1437,11 @@ extension AgentXController {
         experience.draft = configuration; next.apps[i].experience = experience
         try commit(next)
     }
-    func publishExperience(appID: String) throws {
+    func publishExperience(appID: String, expectedConfigurationRevision: Int? = nil) throws {
+        if try ownsConfiguration(appID) {
+            try configurationCommand(appID: appID, operation: .publishExperience, expectedRevision: expectedConfigurationRevision)
+            return
+        }
         var next = state
         guard let i = next.apps.firstIndex(where: { $0.id == appID }), next.apps[i].canRunHostText,
               var experience = next.apps[i].experience, let draft = experience.draft else {
@@ -1391,7 +1526,9 @@ extension AgentXController {
         var next = state
         guard let index = next.instances.firstIndex(where: { $0.id == instanceID }) else { throw AgentXError.corrupt }
         next.instances[index].conversationModel = nil
-        try commit(next)
+        if try ownsConfiguration(next.instances[index].appID) {
+            try configurationCommand(appID: next.instances[index].appID, operation: .updateInstance, instance: next.instances[index])
+        } else { try commit(next) }
     }
     func selectConversationModel(instanceID: String, providerID: String, model: String) throws {
         guard !isInstanceBusy(instanceID) else { throw AgentXError.invalid("请先停止当前请求，再切换模型。") }
@@ -1400,6 +1537,8 @@ extension AgentXController {
         var next = state
         guard let index = next.instances.firstIndex(where: { $0.id == instanceID }) else { throw AgentXError.invalid("成员不存在。") }
         next.instances[index].conversationModel = choice
-        try commit(next)
+        if try ownsConfiguration(next.instances[index].appID) {
+            try configurationCommand(appID: next.instances[index].appID, operation: .updateInstance, instance: next.instances[index])
+        } else { try commit(next) }
     }
 }

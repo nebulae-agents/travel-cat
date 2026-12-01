@@ -45,6 +45,7 @@ final class AgentXAppLifecycleHost {
     /// Explicitly establishes a baseline for an existing app; no version/schema is guessed.
     /// Existing user directories and app.yaml remain unchanged. Re-registering is refused.
     func register(appID: String, manifest: AppManifest) throws {
+        try AgentXPilot.requireDesktopOwnership(appID, at: root)
         try requireIdle()
         let app = try appDirectory(appID)
         try validateTree(app)
@@ -113,6 +114,7 @@ final class AgentXAppLifecycleHost {
 
     @discardableResult
     func upgrade(appID: String, package: URL, migration: AppUpgradeManager.TrustedMigration? = nil) throws -> AppUpgradeReceipt {
+        try AgentXPilot.requireDesktopOwnership(appID, at: root)
         try requireIdle()
         let app = try appDirectory(appID)
         try validateTree(app)
@@ -129,12 +131,14 @@ final class AgentXAppLifecycleHost {
     }
 
     func rollback(_ receipt: AppUpgradeReceipt) throws {
+        try AgentXPilot.requireDesktopOwnership(receipt.appID, at: root)
         try requireIdle()
         try sdk.rollback(receipt)
     }
 
     /// Run before loading the repository at startup, while all writers are stopped.
     func recover(appID: String) throws {
+        try AgentXPilot.requireDesktopOwnership(appID, at: root)
         try requireIdle()
         try sdk.recover(appID: appID)
     }

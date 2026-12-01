@@ -5,6 +5,21 @@ import XCTest
 
 @MainActor
 final class AgentXViewTests: XCTestCase {
+    func testSettingsRootFitsNarrowTiledWindow() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AgentXNarrow-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = AgentXController(repository: .init(root: root), credentials: AgentXTestCredentials())
+        try controller.addApp(name: "Narrow layout")
+        controller.openApp(try XCTUnwrap(controller.state.apps.last).id)
+        let host = NSHostingController(rootView: AgentXManagerView(controller: controller))
+        for page in [AgentXPage.members, .sceneRules, .appSettings, .workflows] {
+            controller.navigate(to: page)
+            let fitted = host.sizeThatFits(in: NSSize(width: 736, height: 760))
+            XCTAssertLessThanOrEqual(fitted.width, 736, "\(page) must fit the tiled window")
+        }
+    }
+
     func testWorkbenchPageEmbedsHostWorkbenchInsteadOfChatComposer() async throws {
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("AgentXWorkbenchPage-\(UUID())")

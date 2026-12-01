@@ -34,6 +34,7 @@ struct AgentXEditorView: View {
     @State private var pinnedRevision = 0
     @State private var variableText = ""
     @State private var appID = ""
+    @State private var expectedConfigurationRevision: Int?
     @State private var definitionID = ""
     @State private var providerID = ""
     @State private var model = ""
@@ -115,6 +116,9 @@ struct AgentXEditorView: View {
                     Text((try? controller.definitionPublicationImpact(id: id).map(\.label).joined(separator: "\n")) ?? "无法解析发布影响；发布会被阻止。")
                 } else { Text("新定义尚未绑定成员。保存并发布后可添加到应用。") }
             }
+            .onChange(of: appID) { _, id in
+                if existingInstance == nil { expectedConfigurationRevision = controller.configurationRevision(for: id) }
+            }
             .onAppear {
                 appID = controller.selectedAppID
                 if let existingDefinition {
@@ -129,6 +133,7 @@ struct AgentXEditorView: View {
                     credentialProfile = existingInstance.credentialProfile ?? ""
                     variableText = (existingInstance.variables ?? [:]).sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: "\n")
                 }
+                expectedConfigurationRevision = controller.configurationRevision(for: appID)
                 if let existingProvider {
                     catalogBaseline = existingProvider
                     name = existingProvider.name
@@ -322,10 +327,10 @@ struct AgentXEditorView: View {
                 }
                 if let existingInstance {
                     try controller.updateInstance(id: existingInstance.id, name: name, appID: appID, definitionID: definitionID, providerID: providerID, model: model,
-                        definitionRevision: pinnedRevision == 0 ? nil : pinnedRevision, variables: variables, credentialProfile: credentialProfile)
+                        definitionRevision: pinnedRevision == 0 ? nil : pinnedRevision, variables: variables, credentialProfile: credentialProfile, expectedConfigurationRevision: expectedConfigurationRevision)
                 } else {
                     try controller.addInstance(name: name, appID: appID, definitionID: definitionID, providerID: providerID, model: model,
-                        definitionRevision: pinnedRevision == 0 ? nil : pinnedRevision, variables: variables, credentialProfile: credentialProfile)
+                        definitionRevision: pinnedRevision == 0 ? nil : pinnedRevision, variables: variables, credentialProfile: credentialProfile, expectedConfigurationRevision: expectedConfigurationRevision)
                 }
             }
             secret = ""

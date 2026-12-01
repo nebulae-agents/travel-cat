@@ -6,10 +6,11 @@ struct AgentXRepository {
     let root: URL
     private let fm = FileManager.default
 
-    func load(includePilotRuns: Bool = true) throws -> AgentXState {
+    func load(includePilotRuns: Bool = true, configurationLease: AgentXWriterRootLease? = nil) throws -> AgentXState {
+        try configurationLease?.requireRoot(root)
         let pilot = try AgentXPilot.configured(at: root)
         try AgentXLocalAppTransaction.recover(root: root)
-        try recoverTransaction()
+        try recoverTransaction(configurationLease: configurationLease)
         let file = try safeURL("agentx.yaml")
         guard fm.fileExists(atPath: file.path) else {
             var initial = AgentXState()
@@ -116,10 +117,80 @@ struct AgentXRepository {
         return state
     }
 
-    func save(_ state: AgentXState, preservingRunsFor appIDs: Set<String> = []) throws {
+    func save(_ state: AgentXState, preservingRunsFor appIDs: Set<String> = [], configurationLease: AgentXWriterRootLease? = nil) throws {
+        // Acquire authority BEFORE recovery or serialization. A second local client
+        // may save manager/navigation state only while the desktop writer is absent.
+        let scopedJournal = try pendingConfigurationTransaction()
+        // The offline opt-in advertises ownership before activation writes its
+        // first sidecar, closing the legacy-save/first-activation race.
+        let advertised = try AgentXPilot.configured(at: root)?.apps.contains(where: \.usesConfigurationCommands) == true
+        let requiresLease = try advertised || scopedJournal || !configurationOwnedAppIDs().isEmpty
+        let authority = try configurationLease ?? (requiresLease ? AgentXWriterRootLease(root: root) : nil)
+        try authority?.requireRoot(root)
+        try withExtendedLifetime(authority) {
+            try save(state, preservingRunsFor: appIDs, configuration: nil, configurationLease: authority)
+        }
+    }
+
+    private func pendingConfigurationTransaction() throws -> Bool {
+        let journal = try safeURL(".agentx-transaction.json")
+        guard fm.fileExists(atPath: journal.path) else { return false }
+        return try JSONDecoder().decode(Transaction.self, from: Data(contentsOf: journal)).configurationAppID != nil
+    }
+
+    @MainActor
+    func saveConfiguration(_ state: AgentXState, metadata: AgentXConfigurationMetadata, lease: AgentXWriterRootLease) throws {
+        try lease.requireRoot(root)
+        try save(state, preservingRunsFor: [], configuration: metadata, configurationLease: lease)
+    }
+
+    func configurationMetadata(appID: String) throws -> AgentXConfigurationMetadata? {
+        let url = try safeURL("apps/\(appID)/.agentx-config-state.json")
+        let seal = try safeURL("apps/\(appID)/.agentx-config-owned")
+        guard fm.fileExists(atPath: url.path) else {
+            guard !fm.fileExists(atPath: seal.path) else { throw AgentXError.corrupt }
+            return nil
+        }
+        guard fm.fileExists(atPath: seal.path), try Data(contentsOf: seal) == Data((appID + "\n").utf8) else { throw AgentXError.corrupt }
+        let data = try Data(contentsOf: url)
+        guard data.count <= AgentXConfigurationMetadata.maximumBytes else { throw AgentXError.corrupt }
+        let metadata = try JSONDecoder().decode(AgentXConfigurationMetadata.self, from: data)
+        try metadata.validate(appID: appID)
+        return metadata
+    }
+
+    func configurationOwnedAppIDs() throws -> Set<String> {
+        var ids = Set<String>()
+        for directory in try children("apps", extension: nil) {
+            let id = String(directory.dropFirst(5))
+            if try configurationMetadata(appID: id) != nil { ids.insert(id) }
+        }
+        return ids
+    }
+
+    private func save(_ input: AgentXState, preservingRunsFor appIDs: Set<String>, configuration: AgentXConfigurationMetadata?, configurationLease: AgentXWriterRootLease?) throws {
+        var state = input
         let owned = try AgentXPilot.configured(at: root)?.appIDs ?? []
         let protected = owned.union(appIDs)
-        try recoverTransaction(preservingRunsFor: protected)
+        try recoverTransaction(preservingRunsFor: protected, configurationLease: configurationLease)
+        let configurationOwned = try configurationOwnedAppIDs()
+        if configuration == nil && !configurationOwned.isEmpty {
+            let latest = try load(includePilotRuns: false, configurationLease: configurationLease)
+            let currentApps = latest.apps.filter { configurationOwned.contains($0.id) }
+            state.apps = state.apps.compactMap { app in
+                configurationOwned.contains(app.id) ? currentApps.first(where: { $0.id == app.id }) : app
+            }
+            state.apps += currentApps.filter { current in !state.apps.contains(where: { $0.id == current.id }) }
+            let currentInstances = latest.instances.filter { configurationOwned.contains($0.appID) }
+            let ownedInstanceIDs = Set(currentInstances.map { $0.id.lowercased() })
+            state.instances = state.instances.compactMap { instance in
+                if configurationOwned.contains(instance.appID) || ownedInstanceIDs.contains(instance.id.lowercased()) {
+                    return currentInstances.first(where: { $0.id.lowercased() == instance.id.lowercased() })
+                }
+                return instance
+            }
+            state.instances += currentInstances.filter { current in !state.instances.contains(where: { $0.id == current.id }) }
+        }
         try validate(state)
         var directories = ["manager/providers", "manager/secrets", "manager/templates/assistant", "apps", "shared/inbox", "shared/published", "shared/references", "audit", "backups"]
             + state.instances.flatMap { instance in
@@ -210,11 +281,16 @@ struct AgentXRepository {
             }
         }
         for (order, app) in state.apps.enumerated() {
+            if configurationOwned.contains(app.id) && configuration?.appID != app.id { continue }
+            if let configuration, configuration.appID != app.id { continue }
             let path = "apps/\(app.id)/app.yaml"
             let previous: AgentXApplication? = fm.fileExists(atPath: try safeURL(path).path) ? try decodeYAML(path) : nil
-            let appBytes = try mergedYAML(app, path: path, order: order)
+            let appBytes = try configuration == nil ? mergedYAML(app, path: path, order: order) : configurationYAML(app, path: path, order: order, shape: .application)
             // Compare the persisted representation: YAML timestamps have lower precision than Date.
             let persisted = try YAMLDecoder().decode(AgentXApplication.self, from: String(decoding: appBytes, as: UTF8.self))
+            if let old = previous?.workflow {
+                guard old.revisions.allSatisfy({ persisted.workflow?.revisions.contains($0) == true }) else { throw AgentXDefinitionError.immutableRevision }
+            }
             if let old = previous?.experience {
                 guard old.revisions.allSatisfy({ persisted.experience?.revisions.contains($0) == true }) else { throw AgentXDefinitionError.immutableRevision }
             }
@@ -232,7 +308,13 @@ struct AgentXRepository {
             writes[path] = appBytes
         }
         for (order, instance) in state.instances.enumerated() {
+            if configurationOwned.contains(instance.appID) && configuration?.appID != instance.appID { continue }
+            if let configuration, configuration.appID != instance.appID { continue }
             let path = "apps/\(instance.appID)/instances/\(instance.id)/config/agent.yaml"
+            if configuration != nil {
+                writes[path] = try configurationYAML(instance, path: path, order: order, shape: .instance)
+                continue
+            }
             var item = try existingDictionary(path)
             for key in ["definitionRevision", "variables", "credentialProfile", "conversationModel"] { item[key] = nil }
             let encoded = try Yams.load(yaml: YAMLEncoder().encode(instance)) as! [String: Any]
@@ -251,6 +333,16 @@ struct AgentXRepository {
                 if persisted == run { continue }
             }
             writes[path] = try JSONEncoder().encode(run)
+        }
+        if let configuration {
+            try configuration.validate(appID: configuration.appID)
+            let prefix = "apps/\(configuration.appID)/"
+            writes = writes.filter { $0.key.hasPrefix(prefix) && Self.isConfigurationPath($0.key, appID: configuration.appID) }
+            writes[prefix + ".agentx-config-state.json"] = try JSONEncoder().encode(configuration)
+            writes[prefix + ".agentx-config-owned"] = Data((configuration.appID + "\n").utf8)
+            directories = []
+        } else {
+            directories = directories.filter { path in !configurationOwned.contains(where: { path == "apps/\($0)" || path.hasPrefix("apps/\($0)/") }) }
         }
         // Validate every target before the first write. A recovery journal makes interrupted
         // multi-file saves roll back as one unit when the host opens this root again.
@@ -271,7 +363,7 @@ struct AgentXRepository {
             before.append(.init(path: path, bytes: fm.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil))
         }
         let journal = try safeURL(".agentx-transaction.json")
-        try JSONEncoder().encode(Transaction(files: before, directories: missingDirectories.sorted())).write(to: journal, options: .atomic)
+        try JSONEncoder().encode(Transaction(files: before, directories: missingDirectories.sorted(), configurationAppID: configuration?.appID)).write(to: journal, options: .atomic)
         do {
             for directory in missingDirectories.sorted(by: { $0.count < $1.count }) {
                 try fm.createDirectory(at: safeURL(directory), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -284,18 +376,49 @@ struct AgentXRepository {
             }
             try fm.removeItem(at: journal)
         } catch {
-            try recoverTransaction(preservingRunsFor: protected)
+            try recoverTransaction(preservingRunsFor: protected, configurationLease: configurationLease)
             throw error
         }
     }
 
-    private struct Transaction: Codable { let files: [PreviousFile]; let directories: [String] }
+    private struct Transaction: Codable { let files: [PreviousFile]; let directories: [String]; let configurationAppID: String? }
+    private static func isConfigurationPath(_ path: String, appID: String) -> Bool {
+        let path = (path as NSString).standardizingPath.lowercased()
+        let prefix = "apps/\(appID.lowercased())/"
+        guard path.hasPrefix(prefix) else { return false }
+        let suffix = String(path.dropFirst(prefix.count))
+        if ["app.yaml", ".agentx-config-state.json", ".agentx-config-owned", "memory/agentx-shared.md"].contains(suffix) { return true }
+        let parts = suffix.split(separator: "/")
+        return parts.count == 4 && parts[0] == "instances" && parts[2] == "config" && parts[3] == "agent.yaml"
+    }
     private struct PreviousFile: Codable { let path: String; let bytes: Data? }
-    private func recoverTransaction(preservingRunsFor appIDs: Set<String> = []) throws {
+    private func recoverTransaction(preservingRunsFor appIDs: Set<String> = [], configurationLease: AgentXWriterRootLease? = nil) throws {
         let journal = try safeURL(".agentx-transaction.json")
         guard fm.fileExists(atPath: journal.path) else { return }
         let transaction = try JSONDecoder().decode(Transaction.self, from: Data(contentsOf: journal))
         let previous = transaction.files
+        if let appID = transaction.configurationAppID {
+            guard let configurationLease else { throw AgentXError.unavailable }
+            try configurationLease.requireRoot(root)
+            guard !appID.isEmpty, appID == appID.lowercased(), appID.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }),
+                  previous.contains(where: { $0.path == "apps/\(appID)/.agentx-config-state.json" }),
+                  previous.allSatisfy({ Self.isConfigurationPath($0.path, appID: appID) }),
+                  transaction.directories.allSatisfy({ directory in
+                      (directory == "apps/\(appID)" || directory.hasPrefix("apps/\(appID)/")) && previous.contains(where: { $0.path.hasPrefix(directory + "/") })
+                  }) else { throw AgentXError.corrupt }
+        } else {
+            let configurationOwned = try configurationOwnedAppIDs()
+            if !configurationOwned.isEmpty {
+                guard let configurationLease else { throw AgentXError.unavailable }
+                try configurationLease.requireRoot(root)
+            }
+            for target in previous.map(\.path) + transaction.directories {
+                let path = (target as NSString).standardizingPath.lowercased()
+                guard !configurationOwned.contains(where: { id in
+                    Self.isConfigurationPath(path, appID: id) || path == "apps" || path == "apps/\(id)" || path == "apps/\(id)/instances" || path.hasPrefix("apps/\(id)/instances/") || path == "apps/\(id)/memory"
+                }) else { throw AgentXError.invalid("待恢复旧事务涉及已移交应用配置，请先离线处理副本。") }
+            }
+        }
         let owned = try AgentXPilot.configured(at: root)?.appIDs ?? []
         let protected = try owned.union(appIDs).map { try safeURL("apps/\($0)/runs").path.lowercased() }
         for target in previous.map(\.path) + transaction.directories {
@@ -355,6 +478,79 @@ struct AgentXRepository {
         let encoded = try Yams.load(yaml: YAMLEncoder().encode(value), .default, yamlConstructor) as! [String: Any]
         result["_order"] = order
         result.merge(encoded) { _, new in new }
+        return try yaml(result)
+    }
+
+    /// Only owned configuration commands use this schema. Unknown object fields
+    /// survive, while absent known optionals and removed array items stay removed.
+    private indirect enum ConfigurationShape {
+        case application, instance, workflow, workflowDefinition, workflowStep, workflowRevision
+        case experienceConfiguration, experience, experienceRevision, memberOverride, conversationModel
+
+        var keys: Set<String> {
+            switch self {
+            case .application: return ["id", "name", "kind", "workflow", "experience", "enabled", "runtime", "modules", "version", "manifest"]
+            case .instance: return ["id", "name", "appID", "definitionID", "providerID", "model", "conversationModel", "definitionRevision", "variables", "credentialProfile"]
+            case .workflow, .experienceConfiguration: return ["draft", "revisions", "publishedRevision"]
+            case .workflowDefinition: return ["name", "steps"]
+            case .workflowStep: return ["id", "name", "instanceID", "instruction"]
+            case .workflowRevision: return ["number", "definition", "publishedAt"]
+            case .experience: return ["title", "intro", "rules", "sharedMemory", "layout", "sceneTheme", "choices", "memberOverrides"]
+            case .experienceRevision: return ["number", "configuration", "publishedAt"]
+            case .memberOverride: return ["instanceID", "providerID", "model"]
+            case .conversationModel: return ["providerID", "model"]
+            }
+        }
+        func child(_ key: String) -> ConfigurationShape? {
+            switch (self, key) {
+            case (.application, "workflow"): return .workflow
+            case (.application, "experience"): return .experienceConfiguration
+            case (.instance, "conversationModel"): return .conversationModel
+            case (.workflow, "draft"), (.workflowRevision, "definition"): return .workflowDefinition
+            case (.experienceConfiguration, "draft"), (.experienceRevision, "configuration"): return .experience
+            default: return nil
+            }
+        }
+        func element(_ key: String) -> (shape: ConfigurationShape, identity: String)? {
+            switch (self, key) {
+            case (.workflow, "revisions"): return (.workflowRevision, "number")
+            case (.workflowDefinition, "steps"): return (.workflowStep, "id")
+            case (.experienceConfiguration, "revisions"): return (.experienceRevision, "number")
+            case (.experience, "memberOverrides"): return (.memberOverride, "instanceID")
+            default: return nil
+            }
+        }
+    }
+    private func preservingConfigurationExtensions(_ old: [String: Any], replacement: [String: Any], shape: ConfigurationShape) -> [String: Any] {
+        var result = old.filter { !shape.keys.contains($0.key) }
+        for (key, value) in replacement {
+            if let child = shape.child(key), let object = value as? [String: Any] {
+                result[key] = preservingConfigurationExtensions(old[key] as? [String: Any] ?? [:], replacement: object, shape: child)
+            } else if let element = shape.element(key), let items = value as? [[String: Any]] {
+                let previous = old[key] as? [[String: Any]] ?? []
+                result[key] = items.map { item in
+                    // Revision numbers and stable object IDs identify extensions;
+                    // array position never transfers one object's fields to another.
+                    let identity = item[element.identity].map { String(describing: $0) }
+                    let original = previous.first { entry in
+                        guard let identity, let candidate = entry[element.identity] else { return false }
+                        return String(describing: candidate) == identity
+                    } ?? [:]
+                    return preservingConfigurationExtensions(original, replacement: item, shape: element.shape)
+                }
+            } else {
+                // Scalar arrays and user dictionaries (variables/manifest) are
+                // fully represented by their typed value, including removals.
+                result[key] = value
+            }
+        }
+        return result
+    }
+    private func configurationYAML<T: Encodable>(_ value: T, path: String, order: Int, shape: ConfigurationShape) throws -> Data {
+        let old = try existingDictionary(path)
+        guard let replacement = try Yams.load(yaml: YAMLEncoder().encode(value), .default, yamlConstructor) as? [String: Any] else { throw AgentXError.corrupt }
+        var result = preservingConfigurationExtensions(old, replacement: replacement, shape: shape)
+        result["_order"] = order
         return try yaml(result)
     }
 

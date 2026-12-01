@@ -17,6 +17,7 @@ struct AgentXPilot: Sendable {
             let appID: String
             let pi: PiBinding?
             var usesEventJournal = false
+            var usesConfigurationCommands = false
         }
 
         fileprivate(set) var root: String
@@ -54,14 +55,16 @@ struct AgentXPilot: Sendable {
         }
 
         private static func parseApplication(_ entry: [String: Any], strict: Bool) throws -> Application {
-            guard !strict || Set(entry.keys).isSubset(of: ["appID", "pi", "runStore"]),
+            guard !strict || Set(entry.keys).isSubset(of: ["appID", "pi", "runStore", "configurationStore"]),
                   let appID = entry["appID"] as? String else { throw AgentXError.corrupt }
             try AgentXPackageFiles.validateID(appID)
             guard !["blackcat", "workbench"].contains(appID) else { throw AgentXError.unsafePath }
             guard entry["runStore"] == nil || entry["runStore"] as? String == "events-v1" else { throw AgentXError.corrupt }
             let useJournal = entry["runStore"] != nil
+            guard entry["configurationStore"] == nil || entry["configurationStore"] as? String == "commands-v1" else { throw AgentXError.corrupt }
+            let useConfigurationCommands = entry["configurationStore"] != nil
             guard let rawBinding = entry["pi"], strict || !(rawBinding is NSNull) else {
-                return Application(appID: appID, pi: nil, usesEventJournal: useJournal)
+                return Application(appID: appID, pi: nil, usesEventJournal: useJournal, usesConfigurationCommands: useConfigurationCommands)
             }
             guard let binding = rawBinding as? [String: Any],
                   let instanceID = binding["instanceID"] as? String,
@@ -78,7 +81,7 @@ struct AgentXPilot: Sendable {
             }
             return Application(appID: appID, pi: PiBinding(instanceID: instanceID, providerID: providerID, model: model,
                     baseURL: binding["baseURL"] as? String ?? "", systemPrompt: binding["systemPrompt"] as? String ?? ""),
-                    usesEventJournal: useJournal)
+                    usesEventJournal: useJournal, usesConfigurationCommands: useConfigurationCommands)
         }
 
         func client(for appID: String) -> AgentXPilot? {
@@ -161,6 +164,9 @@ struct AgentXPilot: Sendable {
     static func requireDesktopOwnership(_ appID: String, at root: URL) throws {
         if let configuration = try configured(at: root), configuration.appIDs.contains(appID) {
             throw AgentXError.invalid("试点应用的运行由桌面运行接口管理，暂不支持此操作。")
+        }
+        if try AgentXRepository(root: root).configurationOwnedAppIDs().contains(appID) {
+            throw AgentXError.invalid("应用配置已由桌面写者接管，旧入口不能修改或迁移该应用。")
         }
     }
 

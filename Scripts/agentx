@@ -41,7 +41,87 @@ def endpoint(root):
     return port, token
 
 
+CONFIGURATION_LIMIT = 640000
+# Snapshots include cumulative history; requests contain only one edit.
+CONFIGURATION_RESPONSE_LIMIT = 16 * 1024 * 1024
+CONFIGURATION_PAYLOADS = {
+    "renameApplication": "name", "addInstance": "instance", "updateInstance": "instance",
+    "saveWorkflowDraft": "workflowDraft", "publishWorkflow": None,
+    "saveExperienceDraft": "experienceDraft", "publishExperience": None,
+}
+
+
+def configuration_command(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate command field")
+            result[key] = value
+        return result
+    with path.open("rb") as stream:
+        raw = stream.read(CONFIGURATION_LIMIT + 1)
+    if len(raw) > CONFIGURATION_LIMIT:
+        raise ValueError("configuration command exceeds 640000 bytes")
+    data = json.loads(raw, object_pairs_hook=unique,
+                      parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON number")))
+    if not isinstance(data, dict):
+        raise ValueError("expected a configuration command object")
+    key, revision, operation = data.get("requestID"), data.get("expectedRevision"), data.get("operation")
+    if not isinstance(key, str) or not key.strip() or len(key.encode()) > 128 or any(ch in key for ch in "\r\n\0"):
+        raise ValueError("expected an explicit requestID of 1 to 128 bytes")
+    if type(revision) is not int or not 0 <= revision <= 9223372036854775807:
+        raise ValueError("expected a nonnegative integer expectedRevision")
+    if not isinstance(operation, str) or operation not in CONFIGURATION_PAYLOADS:
+        raise ValueError("unsupported configuration operation")
+    payload = CONFIGURATION_PAYLOADS[operation]
+    fields = {"requestID", "expectedRevision", "operation"} | ({payload} if payload else set())
+    if set(data) != fields:
+        raise ValueError("expected only the selected operation's fields")
+    if payload and not isinstance(data[payload], str if payload == "name" else dict):
+        raise ValueError("invalid operation payload")
+    if payload == "name" and not data[payload].strip():
+        raise ValueError("expected a nonempty application name")
+    return raw
+
+
+def configuration(args):
+    body = configuration_command(args.file) if args.operation == "command" else None
+    port, token = endpoint(args.root)
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+    try:
+        connection.request("POST" if body is not None else "GET",
+                           "/v1/apps/" + args.app + "/configuration", body=body,
+                           headers={"Authorization": "Bearer " + token, "Accept": "application/json",
+                                    "Content-Type": "application/json"})
+        response = connection.getresponse()
+        raw = response.read(CONFIGURATION_RESPONSE_LIMIT + 1)
+        if len(raw) > CONFIGURATION_RESPONSE_LIMIT:
+            raise ValueError("configuration response exceeds %d bytes" % CONFIGURATION_RESPONSE_LIMIT)
+        data = json.loads(raw)
+        if response.status == 409:
+            snapshot = data.get("snapshot") if isinstance(data, dict) else None
+            if snapshot is not None and (not isinstance(snapshot, dict) or snapshot.get("appID") != args.app):
+                raise ValueError("invalid conflict snapshot from service")
+            print(json.dumps(data, ensure_ascii=True, indent=2))
+            raise ValueError("service rejected configuration command (HTTP 409)")
+        if response.status != 200:
+            raise ValueError("service rejected request (HTTP %d)" % response.status)
+        if (not isinstance(data, dict) or data.get("appID") != args.app
+                or type(data.get("revision")) is not int or data["revision"] < 0
+                or not isinstance(data.get("application"), dict)
+                or data["application"].get("id") != args.app
+                or not isinstance(data.get("instances"), list)
+                or any(not isinstance(row, dict) or row.get("appID") != args.app for row in data["instances"])):
+            raise ValueError("invalid configuration snapshot from service")
+        print(json.dumps(data, ensure_ascii=True, indent=2))
+    finally:
+        connection.close()
+
+
 def run(args):
+    if args.command == "configuration":
+        return configuration(args)
     port, token = endpoint(args.root)
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
     path = "/v1/apps/" + args.app + "/runs"
@@ -106,6 +186,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=os.environ.get("AGENTX_ROOT"), help="pilot root (default: AGENTX_ROOT)")
     commands = parser.add_subparsers(dest="command", required=True)
+    config_ops = commands.add_parser("configuration").add_subparsers(dest="operation", required=True)
+    for name in ("show", "command"):
+        op = config_ops.add_parser(name)
+        op.add_argument("--app", required=True, type=identifier)
+        if name == "command":
+            op.add_argument("--file", required=True, type=Path, help="JSON command with explicit requestID and expectedRevision")
     status = commands.add_parser("runtime").add_subparsers(dest="operation", required=True).add_parser("status")
     status.add_argument("--app", required=True, type=identifier)
     ops = commands.add_parser("run").add_subparsers(dest="operation", required=True)
@@ -130,7 +216,7 @@ def main():
         parser.error("specify --root or set AGENTX_ROOT")
     try:
         run(args)
-    except (OSError, KeyError, ValueError, http.client.HTTPException) as error:
+    except (OSError, KeyError, ValueError, http.client.HTTPException, RecursionError) as error:
         sys.exit("agentx: " + str(error))
 
 

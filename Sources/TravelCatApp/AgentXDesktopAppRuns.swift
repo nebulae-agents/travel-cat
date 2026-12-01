@@ -38,6 +38,14 @@ final class AgentXDesktopAppRuns {
     private var worker: Task<Void, Never>?
     private var writesBlocked = false
 
+    func isConfigurationInstanceBusy(_ instanceID: String) -> Bool {
+        if worker != nil, binding?.instanceID == instanceID { return true }
+        return history.values.contains {
+            ($0.run.instanceID == instanceID || ($0.run.workflowInstanceIDs ?? []).contains(instanceID)) &&
+            (!$0.run.status.terminal || $0.run.requiresProcessReview == true)
+        }
+    }
+
     init(root: URL, application: AgentXPilot.Configuration.Application, runtime: any AgentXRunAdapter,
          configuredApp: @escaping () -> AgentXApplication?, credentials: any TravelServiceCredentialStoring, canCreate: @escaping (String, AgentXPilot.PiBinding) -> Bool,
          reportFailure: @escaping () -> Void, gatewayState: @escaping () -> AgentXState? = { nil }, budget: AgentXGatewayBudget? = nil) throws {

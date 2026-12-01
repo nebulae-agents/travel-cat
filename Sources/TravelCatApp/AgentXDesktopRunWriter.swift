@@ -6,6 +6,7 @@ import TravelStorage
 
 final class AgentXWriterRootLease {
     private let fd: Int32
+    private let rootPath: String
     init(root: URL) throws {
         let path = root.path
         guard let canonical = realpath(path, nil) else { throw AgentXError.unsafePath }
@@ -25,6 +26,20 @@ final class AgentXWriterRootLease {
             throw AgentXError.unavailable
         }
         fd = descriptor
+        rootPath = path
+    }
+    /// A live lease only authorizes its original physical directory. Replacing or
+    /// renaming the root must not transfer a held lock to an unrelated directory.
+    func requireRoot(_ root: URL) throws {
+        guard root.path == rootPath, let canonical = realpath(root.path, nil) else { throw AgentXError.unsafePath }
+        defer { free(canonical) }
+        guard String(cString: canonical) == rootPath else { throw AgentXError.unsafePath }
+        var held = stat(), current = stat()
+        guard fstat(fd, &held) == 0, lstat(rootPath, &current) == 0,
+              held.st_dev == current.st_dev, held.st_ino == current.st_ino,
+              current.st_mode & S_IFMT == S_IFDIR, current.st_uid == getuid(), current.st_mode & 0o077 == 0 else {
+            throw AgentXError.unsafePath
+        }
     }
     deinit { close(fd) }
 }
@@ -35,6 +50,7 @@ final class AgentXDesktopRunWriter {
     private let root: URL
     private let registered: Set<String>
     private var applications: [String: AgentXDesktopAppRuns] = [:]
+    private(set) var configurationWriter: AgentXConfigurationWriter?
     private let reportFailure: () -> Void
     private let listener: NWListener
     private let token = UUID().uuidString + UUID().uuidString
@@ -47,7 +63,7 @@ final class AgentXDesktopRunWriter {
     init(root: URL, lease: AgentXWriterRootLease, apps: [AgentXPilot.Configuration.Application],
          runtime: any AgentXRunAdapter, credentials: any TravelServiceCredentialStoring,
          configuredApp: @escaping (String) -> AgentXApplication?,
-         canCreate: @escaping (String, AgentXPilot.PiBinding) -> Bool, reportFailure: @escaping (String?) -> Void, gatewayState: @escaping () -> AgentXState? = { nil }, gatewayBudget: AgentXGatewayBudget? = nil) throws {
+         canCreate: @escaping (String, AgentXPilot.PiBinding) -> Bool, reportFailure: @escaping (String?) -> Void, gatewayState: @escaping () -> AgentXState? = { nil }, gatewayBudget: AgentXGatewayBudget? = nil, isConfigurationInstanceBusy: @escaping (String) -> Bool = { _ in false }) throws {
         self.root = root
         self.lease = lease
         self.reportFailure = { reportFailure(nil) }
@@ -67,6 +83,18 @@ final class AgentXDesktopRunWriter {
             }
         }
         guard !applications.isEmpty else { throw AgentXError.unavailable }
+        let configurationApps = Set(apps.filter(\.usesConfigurationCommands).map(\.appID))
+        let existingConfigurationApps = try AgentXRepository(root: root).configurationOwnedAppIDs()
+        guard existingConfigurationApps.isSubset(of: configurationApps) else {
+            throw AgentXError.invalid("此目录已有配置命令记录，请恢复 configurationStore: commands-v1；不能回退到旧保存入口。")
+        }
+        if !configurationApps.isEmpty {
+            configurationWriter = try AgentXConfigurationWriter(root: root, lease: lease, appIDs: configurationApps,
+                isInstanceBusy: { [weak self] id in
+                    guard let self, !self.closing else { return true }
+                    return isConfigurationInstanceBusy(id) || self.applications.values.contains { $0.isConfigurationInstanceBusy(id) }
+                })
+        }
         for app in applications.values {
             app.didSave = { [weak self, weak app] id in
                 guard let self else { return }
@@ -163,7 +191,7 @@ final class AgentXDesktopRunWriter {
         guard fields["authorization"] == "Bearer " + token else { return (401, empty) }
         let path = request[1].split(separator: "/", omittingEmptySubsequences: false)
         guard path.count >= 5, path[0].isEmpty, path[1] == "v1", path[2] == "apps",
-              path[4] == "runs" || path[4] == "approvals" || (path.count == 5 && path[4] == "runtime"),
+              path[4] == "runs" || path[4] == "approvals" || (path.count == 5 && (path[4] == "runtime" || path[4] == "configuration")),
               registered.contains(String(path[3])) else { return (404, empty) }
         guard let app = applications[String(path[3])] else { return (503, empty) }
         let rawLength = fields["content-length"] ?? "0"
@@ -173,6 +201,10 @@ final class AgentXDesktopRunWriter {
         let body = bytes[separator.upperBound...]
         guard body.count >= length else { return nil }
         guard body.count == length else { return (400, empty) }
+        if path[4] == "configuration" {
+            guard let configurationWriter else { return (404, Data(#"{"error":"configuration_not_owned"}"#.utf8)) }
+            return AgentXConfigurationRoutes(writer: configurationWriter).handle(method: String(request[0]), appID: String(path[3]), body: Data(body))
+        }
         if path[4] == "approvals" {
             guard path.count == 5 || (path.count == 7 && path[6] == "decide") else { return (404, empty) }
             return try AgentXApprovalRoutes(store: AgentXApprovalStore(root: root), token: token).handle(method: String(request[0]),
@@ -239,6 +271,7 @@ final class AgentXDesktopRunWriter {
     func shutdown() async {
         if !closing {
             closing = true
+            configurationWriter?.close()
             listener.cancel()
             for connection in connections.values { connection.cancel() }
             try? FileManager.default.removeItem(at: endpoint)

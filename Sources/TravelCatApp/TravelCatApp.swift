@@ -167,8 +167,10 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
                     }, reportFailure: { [weak manager] appID in
                         let subject = appID.map { "应用「\($0)」" } ?? "桌面"
                         manager?.errorMessage = "\(subject)运行接口出现错误，请检查运行记录及审计状态。"
-                    }, gatewayState: { [weak manager] in manager?.state }, gatewayBudget: manager.gatewayBudget)
+                    }, gatewayState: { [weak manager] in manager?.state }, gatewayBudget: manager.gatewayBudget,
+                    isConfigurationInstanceBusy: { [weak manager] id in manager?.isInstanceBusy(id) ?? true })
                 desktopRunWriter = writer
+                if let configurationWriter = writer.configurationWriter { try manager.attachConfigurationWriter(configurationWriter) }
                 writer.start()
             } catch { showStartupError(error.localizedDescription); return }
         }

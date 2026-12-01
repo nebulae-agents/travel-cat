@@ -50,7 +50,7 @@ def raw_request(endpoint, method, path, body, key=None):
         connection.close()
 
 
-def verify(engine, workspace, bundle, server):
+def verify(engine, workspace, bundle, server, *, configuration_store=False):
     root = multi["configure"](workspace, server.server_port)
     marker = root / ".agentxd-pilot.json"
     file = root / "apps/alpha/runs/old.json"
@@ -64,10 +64,16 @@ def verify(engine, workspace, bundle, server):
         def launch():
             return python_service(workspace, bundle, helper)
     else:
+        if configuration_store:
+            config = json.loads(marker.read_bytes())
+            next(item for item in config["apps"] if item["appID"] == "alpha")["configurationStore"] = "commands-v1"
+            multi["pilot"]["put"](marker, config)
         exe, env = fixture["prepare_desktop"](workspace, bundle)
         def launch():
             return fixture["desktop"](exe, workspace, env)
 
+    check_configuration = configuration_store and engine == "desktop"
+    configuration_path = "/v1/apps/alpha/configuration"
     base = "/v1/apps/alpha/runs"
     path = base + "/old"
     read = {"expectedRevision": 0, "isRead": True}
@@ -115,6 +121,14 @@ def verify(engine, workspace, bundle, server):
         fixture["wait_for"](lambda: len(server.calls) == 1, process, "Pi reached isolated model")
         status, run = request("GET", live)
         case.assertEqual((status, run["status"]), (200, "running"))
+        if check_configuration:
+            code, configuration_before = request("GET", configuration_path)
+            case.assertEqual(code, 200)
+            instance = next(row for row in configuration_before["instances"] if row["id"] == "pi-alpha")
+            edit = {"requestID": "busy-active-instance", "expectedRevision": configuration_before["revision"],
+                    "operation": "updateInstance", "instance": dict(instance, name="Must not change while running")}
+            case.assertEqual(request("POST", configuration_path, edit), (409, {"error": "instance_busy"}))
+            case.assertEqual(request("GET", configuration_path), (200, configuration_before))
         code, marked = request("PATCH", live, {"expectedRevision": run["revision"], "isRead": True})
         case.assertEqual((code, marked["isRead"], marked["revision"]), (200, True, run["revision"] + 1))
         for key in [None, "invalid key"]:
@@ -151,8 +165,12 @@ def verify(engine, workspace, bundle, server):
         case.assertEqual((code, audit["verified"]), (200, True))
         case.assertCountEqual([e["kind"] for e in audit["records"]],
                               ["model.request.started", "model.request.cancel_requested", "model.request.cancelled"])
+        if check_configuration:
+            case.assertEqual(request("GET", configuration_path), (200, configuration_before))
     frozen = {p: p.read_bytes() for p in file.parent.glob("*.json")}
     with launch() as (_, endpoint):
+        if check_configuration:
+            case.assertEqual(request("GET", configuration_path), (200, configuration_before))
         case.assertEqual(request("GET", path), (200, unread))
         case.assertEqual(request("GET", live), (200, final))
         case.assertEqual(multi["cli"](root, "alpha", "show", rid), final)
@@ -166,6 +184,7 @@ def verify(engine, workspace, bundle, server):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pi_bundle", type=Path)
+    parser.add_argument("--configuration-store", action="store_true", help="Opt desktop alpha into commands-v1 and verify live-instance edits fail without affecting stop/restart")
     args = parser.parse_args()
     results = []
     for engine in ("python", "desktop"):
@@ -174,10 +193,12 @@ if __name__ == "__main__":
                 server.calls, server.release, server.lock = [], threading.Event(), threading.Lock()
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 try:
-                    results.append(verify(engine, Path(directory), args.pi_bundle, server))
+                    results.append(verify(engine, Path(directory), args.pi_bundle, server, configuration_store=args.configuration_store))
                 finally:
                     server.release.set()
                     server.shutdown()
-        print("PASS:", engine, "lookup, CAS read flag, owned Pi stop, replay and restart", flush=True)
+        print("PASS:", engine, "lookup, CAS read flag, owned Pi stop, replay and restart",
+              json.dumps({"configurationStore": args.configuration_store and engine == "desktop",
+                          "activeInstanceBusyVerified": args.configuration_store and engine == "desktop"}), flush=True)
     case.assertEqual(*results)
     print("PASS: legacy snapshots and service run IDs match across implementations.")

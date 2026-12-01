@@ -89,7 +89,8 @@ struct AgentXManagerView: View {
         }
         .background(AgentXTheme.background).foregroundStyle(AgentXTheme.text)
         .tint(AgentXTheme.accent)
-        .frame(minWidth: 960, minHeight: 640)
+        // AppKit owns the normal minimum size; system tiling can propose a narrower viewport.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomTrailing) {
             if !controller.page.isPlatform && controller.currentApp != nil {
                 Button { controller.assistantPresented.toggle() } label: {

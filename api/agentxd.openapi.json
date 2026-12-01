@@ -15,6 +15,89 @@
   ],
   "security": [{ "localBearer": [] }],
   "paths": {
+    "/v1/apps/{appId}/configuration": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/AppId"
+        }
+      ],
+      "get": {
+        "operationId": "getApplicationConfiguration",
+        "x-agentx-desktop-only": true,
+        "responses": {
+          "200": {
+            "description": "Current snapshot, or exact original command result on replay without incrementing revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationSnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Unknown, unregistered, non-chat or otherwise unowned application."
+          },
+          "503": {
+            "description": "Desktop owner unavailable, closed or configuration storage unavailable. No direct-file fallback."
+          }
+        }
+      },
+      "post": {
+        "operationId": "commandApplicationConfiguration",
+        "x-agentx-desktop-only": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current snapshot, or exact original command result on replay without incrementing revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or oversized JSON, unknown fields, invalid operation or payload."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Unknown, unregistered, non-chat or otherwise unowned application."
+          },
+          "422": {
+            "description": "Invalid application, instance, workflow or experience configuration."
+          },
+          "409": {
+            "description": "Stale revision (with latest snapshot), reused requestID with different command, or busy instance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationConflict"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Desktop owner unavailable, closed or configuration storage unavailable. No direct-file fallback."
+          }
+        }
+      }
+    },
     "/v1/apps/{appId}/runtime": {
       "parameters": [{ "$ref": "#/components/parameters/AppId" }],
       "get": {
@@ -213,6 +296,464 @@
       "Unavailable": { "description": "The required local runtime or verified audit chain is unavailable." }
     },
     "schemas": {
+      "ConfigurationInstance": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "appID",
+          "definitionID",
+          "providerID",
+          "model"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "appID": {
+            "type": "string"
+          },
+          "definitionID": {
+            "type": "string"
+          },
+          "providerID": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "credentialProfile": {
+            "type": "string"
+          },
+          "conversationModel": {
+            "type": "object", "required": ["providerID", "model"],
+            "properties": {"providerID": {"type": "string"}, "model": {"type": "string"}}
+          },
+          "definitionRevision": {"type": "integer"},
+          "variables": {"type": "object", "additionalProperties": {"type": "string"}}
+        },
+        "additionalProperties": true
+      },
+      "ConfigurationWorkflowDraft": {
+        "type": "object",
+        "required": [
+          "name",
+          "steps"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "instanceID",
+                "instruction"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "instanceID": {
+                  "type": "string"
+                },
+                "instruction": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConfigurationExperienceDraft": {
+        "type": "object",
+        "required": [
+          "title",
+          "intro",
+          "rules",
+          "sharedMemory",
+          "layout",
+          "sceneTheme",
+          "choices",
+          "memberOverrides"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "intro": {
+            "type": "string"
+          },
+          "rules": {
+            "type": "string"
+          },
+          "sharedMemory": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "conversation",
+              "scene"
+            ]
+          },
+          "sceneTheme": {
+            "type": "string",
+            "enum": [
+              "tavern",
+              "harbor"
+            ]
+          },
+          "choices": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberOverrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "instanceID",
+                "providerID",
+                "model"
+              ],
+              "properties": {
+                "instanceID": {
+                  "type": "string"
+                },
+                "providerID": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConfigurationSnapshot": {
+        "type": "object",
+        "required": [
+          "appID",
+          "revision",
+          "application",
+          "instances"
+        ],
+        "properties": {
+          "appID": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "application": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "enabled"
+            ],
+            "additionalProperties": true,
+            "description": "Full AgentXApplication, including workflow and experience drafts and immutable published revisions.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              }
+            }
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationInstance"
+            }
+          }
+        }
+      },
+      "ConfigurationCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation",
+              "name"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "renameApplication"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation",
+              "instance"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "addInstance"
+                ]
+              },
+              "instance": {
+                "$ref": "#/components/schemas/ConfigurationInstance"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation",
+              "instance"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "updateInstance"
+                ]
+              },
+              "instance": {
+                "$ref": "#/components/schemas/ConfigurationInstance"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation",
+              "workflowDraft"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "saveWorkflowDraft"
+                ]
+              },
+              "workflowDraft": {
+                "$ref": "#/components/schemas/ConfigurationWorkflowDraft"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "publishWorkflow"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation",
+              "experienceDraft"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "saveExperienceDraft"
+                ]
+              },
+              "experienceDraft": {
+                "$ref": "#/components/schemas/ConfigurationExperienceDraft"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requestID",
+              "expectedRevision",
+              "operation"
+            ],
+            "properties": {
+              "requestID": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Caller supplied stable retry key. Replay precedes revision validation; never generate a replacement key when retrying."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "publishExperience"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Maximum JSON body 640000 bytes. Only the operation-specific payload is accepted. Publication numbers and history are host-owned. Added instances are configuration only, not automatically registered executable bindings."
+      },
+      "ConfigurationConflict": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "error",
+              "snapshot"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "revision_conflict"
+                ]
+              },
+              "snapshot": {
+                "$ref": "#/components/schemas/ConfigurationSnapshot"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "request_id_conflict",
+                  "busy"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "CreateRun": {
         "type": "object",
         "additionalProperties": false,
