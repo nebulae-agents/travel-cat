@@ -900,9 +900,12 @@ final class AgentXController: ObservableObject {
         try commit(next)
         if !previous { recordUndo(.readFlags([id: previous]), title: "已标记为已读") }
     }
+    @Published var openedChatRun: AgentXRun?
+
     func openRun(_ run: AgentXRun) {
         guard selectApplication(run.appID) else { return }
         selectedInstanceID = run.instanceID
+        openedChatRun = run.purpose == nil ? run : nil
         selectedConfigurationRunID = run.purpose == .configuration ? run.id : nil
         if run.purpose == .usageAssistant { assistantPresented = true }
         navigate(to: run.purpose == .configuration ? .configuration : run.purpose == .workflow ? .workflows : run.purpose == .characterPreview ? .characters : .chat)

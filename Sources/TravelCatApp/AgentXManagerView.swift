@@ -384,7 +384,9 @@ struct AgentXManagerView: View {
         }
     }
     @ViewBuilder private var chat: some View {
-        if controller.currentApp?.kind == .blackcat {
+        if let target = controller.openedChatRun, target.appID == controller.selectedAppID, let instance = controller.currentInstance, instance.id == target.instanceID {
+            AgentXChatView(controller: controller, instance: instance)
+        } else if controller.currentApp?.kind == .blackcat {
             blackCatLauncher
         } else if controller.currentApp?.kind == .workbench {
             workbenchModule
@@ -595,6 +597,12 @@ struct AgentXManagerView: View {
 private struct AgentXChatView: View {
     @ObservedObject var controller: AgentXController
     let instance: AgentXInstance
+    @ViewBuilder private func replyAnchor(for run: AgentXRun) -> some View {
+        if controller.openedChatRun?.appScopedID == run.appScopedID {
+            AgentXReplyAnchor().frame(width: 1, height: 1).accessibilityHidden(true)
+        }
+    }
+
     var body: some View {
         let reviewNotice = controller.pilotReviewNotice(for: instance.id)
         VStack(alignment: .leading, spacing: 20) {
@@ -611,12 +619,17 @@ private struct AgentXChatView: View {
                     HStack { Text(instance.name).font(.headline); Spacer(); Text(run.displayedStatus).font(.caption).foregroundStyle(AgentXTheme.running) }
                     if let model = run.actualModel { Text(model + (run.runtimeCore == "pi-agent-core" ? " · Pi" : "")).font(.caption2).foregroundStyle(AgentXTheme.muted) }
                     AgentXRunConfigurationLabel(run: run)
-                    if !run.response.isEmpty { Text(run.response).textSelection(.enabled) }
+                    if !run.response.isEmpty {
+                        Text(run.response).textSelection(.enabled)
+                            .background(alignment: .topLeading) { replyAnchor(for: run) }
+                    } else {
+                        replyAnchor(for: run)
+                    }
                     if let failure = run.failure { Text(failure).foregroundStyle(.orange) }
                     if !run.status.terminal {
                         HStack { ProgressView().controlSize(.small); Button("取消") { controller.cancel(run.id, appID: run.appID) }.disabled(run.status == .cancelling) }
                     }
-                }
+                }.id(run.appScopedID)
             }
             AgentXCard {
                 TextEditor(text: Binding(get: { controller.drafts[instance.id] ?? "" }, set: { controller.drafts[instance.id] = $0 }))
@@ -681,4 +694,42 @@ private struct AgentXBudgetCard: View {
             snapshot = nil; self.error = "预算不可用：配置或账本未通过校验，无法显示可信余额。"
         }
     }
+}
+
+/// Reveal the start of the reply once its native view has joined the laid-out conversation.
+private struct AgentXReplyAnchor: NSViewRepresentable {
+    final class AnchorView: NSView {
+        private var revealed = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            scheduleReveal()
+        }
+
+        override func layout() {
+            super.layout()
+            scheduleReveal()
+        }
+
+        private func scheduleReveal() {
+            guard !revealed, window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !revealed, window != nil,
+                      let scroll = enclosingScrollView, let document = scroll.documentView else { return }
+                document.layoutSubtreeIfNeeded()
+                let location = convert(bounds, to: document)
+                guard !location.isEmpty, document.bounds.intersects(location) else { return }
+                let clip = scroll.contentView
+                var viewport = clip.bounds
+                let point = convert(bounds, to: clip)
+                viewport.origin.y = clip.isFlipped ? point.minY - 28 : point.maxY + 28 - viewport.height
+                clip.scroll(to: clip.constrainBoundsRect(viewport).origin)
+                scroll.reflectScrolledClipView(clip)
+                revealed = true
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> AnchorView { AnchorView() }
+    func updateNSView(_ nsView: AnchorView, context: Context) {}
 }

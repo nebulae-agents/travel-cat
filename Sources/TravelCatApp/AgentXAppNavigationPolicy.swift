@@ -95,6 +95,7 @@ extension AgentXController {
         navigate(to: backstagePages[selectedAppID] ?? .members)
     }
     func openFrontend() {
+        openedChatRun = nil
         if !page.isPlatform, appArea == .backstage { backstagePages[selectedAppID] = page }
 
         guard currentApp != nil else { page = .apps; return }
@@ -109,6 +110,7 @@ extension AgentXController {
         selectModule(currentModuleID)
     }
     func navigate(to destination: AgentXPage) {
+        if destination != .chat { openedChatRun = nil }
         if destination.isPlatform {
             if !page.isPlatform, !selectedAppID.isEmpty { appReturnPages[selectedAppID] = page }
             assistantPresented = false
