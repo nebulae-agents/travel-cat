@@ -451,7 +451,7 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
             model: model,
             showStatus: { [weak self] in self?.showCurrentJourney() },
             showHouse: { [weak self] in
-                self?.agentX?.openApp("blackcat")
+                self?.agentX?.openFromDock(travelPending: self?.petPromptPending ?? false, workbenchPending: self?.agentWorkbench?.attentionCount ?? 0)
                 self?.showAgentXManager()
             },
             showPostcard: { [weak self] in self?.showLatestPostcard() },
