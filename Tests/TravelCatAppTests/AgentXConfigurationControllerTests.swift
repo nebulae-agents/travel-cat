@@ -96,9 +96,12 @@ extension AgentXConfigurationControllerTests {
     }
 
     func testConfigurationRoutesRejectMalformedRequestsAndReturnConflictSnapshot() throws {
-        let (_, _, _, writer) = try fixture()
+        let (root, _, lease, writer) = try fixture()
         let routes = AgentXConfigurationRoutes(writer: writer)
         XCTAssertEqual(routes.handle(method: "GET", appID: "chat", body: Data()).0, 200)
+        let invalidGet = routes.handle(method: "GET", appID: "chat", body: Data("{}".utf8))
+        XCTAssertEqual(invalidGet.0, 400)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: invalidGet.1) as? [String: String])?["error"], "invalid_configuration_request")
         XCTAssertEqual(routes.handle(method: "GET", appID: "other", body: Data()).0, 404)
         for text in [#"{"requestID":"x","operation":"renameApplication","expectedRevision":0.0,"name":"New"}"#,
                      #"{"requestID":"x","operation":"renameApplication","expectedRevision":0e0,"name":"New"}"#,
@@ -118,6 +121,17 @@ extension AgentXConfigurationControllerTests {
         XCTAssertEqual((fields["snapshot"] as? [String: Any])?["revision"] as? Int, 1)
         writer.close()
         XCTAssertEqual(routes.handle(method: "POST", appID: "chat", body: first).0, 503)
+
+        let busyWriter = try AgentXConfigurationWriter(root: root, lease: lease, appIDs: ["chat"], isInstanceBusy: { _ in true })
+        defer { busyWriter.close() }
+        let snapshot = try busyWriter.snapshot(appID: "chat")
+        let member = try XCTUnwrap(snapshot.instances.first)
+        let busyCommand = try JSONEncoder().encode(AgentXConfigurationCommand(requestID: "busy", expectedRevision: snapshot.revision,
+            operation: .updateInstance, instance: member))
+        let busy = AgentXConfigurationRoutes(writer: busyWriter).handle(method: "POST", appID: "chat", body: busyCommand)
+        XCTAssertEqual(busy.0, 409)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: busy.1) as? [String: String])?["error"], "instance_busy")
+        XCTAssertEqual(try busyWriter.snapshot(appID: "chat"), snapshot)
     }
 }
 

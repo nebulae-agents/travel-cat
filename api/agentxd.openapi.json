@@ -26,7 +26,7 @@
         "x-agentx-desktop-only": true,
         "responses": {
           "200": {
-            "description": "Current snapshot, or exact original command result on replay without incrementing revision.",
+            "description": "Current configuration snapshot.",
             "content": {
               "application/json": {
                 "schema": {
@@ -34,6 +34,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "GET requests must have an empty body."
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -747,7 +750,7 @@
                 "type": "string",
                 "enum": [
                   "request_id_conflict",
-                  "busy"
+                  "instance_busy"
                 ]
               }
             }
