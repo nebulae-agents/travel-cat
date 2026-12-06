@@ -7,7 +7,9 @@ struct AgentXAppHeader: View {
     private var settings: Bool { !controller.page.isPlatform && controller.appArea == .backstage }
     var body: some View {
         HStack(spacing: 12) {
-            if controller.page.isPlatform || settings {
+            if controller.page.isWorkspace {
+                Text(controller.page.title).font(.headline).lineLimit(1)
+            } else if controller.page.isPlatform || settings {
                 Button {
                     if controller.page.isPlatform { controller.returnToApplication() } else { controller.openFrontend() }
                 } label: {
@@ -23,6 +25,16 @@ struct AgentXAppHeader: View {
                 }.buttonStyle(.plain).help("切换应用 ⌘K").accessibilityLabel("切换应用")
             }
             Spacer(minLength: 0)
+            if controller.workspaceReturnPage != nil && !controller.page.isWorkspace {
+                Button("返回工作列表") { controller.returnToWorkspace() }.frame(minHeight: 44)
+            }
+            Button { controller.openWorkspace(.home) } label: { Image(systemName: "house").frame(width: 36, height: 44) }
+                .buttonStyle(.plain).help("继续我的工作").accessibilityLabel("继续我的工作")
+            Button { controller.openWorkspace(.workspaceInbox) } label: {
+                Label(pending > 0 ? "收件箱 · \(pending)" : "收件箱", systemImage: "tray").lineLimit(1).frame(minHeight: 44)
+            }.buttonStyle(.plain).accessibilityLabel("统一收件箱")
+            Button { controller.navigate(to: .apps) } label: { Image(systemName: "square.stack.3d.up").frame(width: 36, height: 44) }
+                .buttonStyle(.plain).help("应用库").accessibilityLabel("应用库")
             if settings {
                 AgentXSettingsDraftActions(controller: controller).id(controller.selectedAppID)
             } else if !controller.page.isPlatform {

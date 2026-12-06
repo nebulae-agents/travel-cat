@@ -6,8 +6,16 @@ import CryptoKit
 final class AgentXController: ObservableObject {
     typealias Responder = @MainActor (AgentXProvider, String, String?, [AgentXMessage]) async throws -> String
     @Published private(set) var state = AgentXState()
-    @Published var page: AgentXPage = .overview
+    @Published var page: AgentXPage = .home
     @Published var shellOverlay: AgentXShellOverlay?
+    let workspaceSession = AgentXWorkspaceSession()
+    @Published var workspaceReturnPage: AgentXPage?
+    @Published var workspaceSelectedApprovalID: String?
+    @Published var workspaceResultLocation: AgentXConversationLocation?
+    var workspaceResultLocations: [String: AgentXConversationLocation] = [:]
+    @Published var workspaceApprovals: [AgentXApprovalStore.Record] = []
+    @Published var workspaceApprovalIssues: [String] = []
+    var workspaceApprovalSignature = ""
     @Published private(set) var shellContextGeneration = 0
     @Published var appArea: AgentXAppArea = .frontend
     var appAreas: [String: AgentXAppArea] = [:]
@@ -252,6 +260,9 @@ final class AgentXController: ObservableObject {
         let id = AgentXApplicationPolicy.selection(preferred: state.currentAppID ?? selectedAppID, in: state) ?? ""
         let changed = id != selectedAppID
         if changed {
+            workspaceResultLocation = workspaceResultLocations[id]
+            workspaceSelectedApprovalID = nil
+            openedConversation = nil
             preserveAppNavigation()
             shellOverlay = nil; shellContextGeneration += 1
             page = appReturnPages[id] ?? .chat
@@ -375,8 +386,9 @@ final class AgentXController: ObservableObject {
             isLoaded = true
             selectedAppID = AgentXApplicationPolicy.selection(preferred: state.currentAppID ?? state.singleAppID, in: state) ?? ""
             singleMode = state.singleAppID != nil
-            page = selectedAppID.isEmpty ? .apps : .chat
+            page = state.singleAppID == nil ? .home : (selectedAppID.isEmpty ? .apps : .chat)
             if !selectedAppID.isEmpty { openFrontend() }
+            if !singleMode { openWorkspace(.home) }
         } catch { errorMessage = error.localizedDescription }
         if isLoaded {
             for app in state.apps where app.kind == .chat && stopOperations[app.id]?.status == .unverified {
@@ -481,6 +493,9 @@ final class AgentXController: ObservableObject {
         }
     }
 
+    func hasPendingConfiguration(appID: String) -> Bool {
+        pendingConfigurationCommands[appID] != nil
+    }
     func renameApplication(_ appID: String, name: String, expectedConfigurationRevision: Int? = nil) throws {
         guard try ownsConfiguration(appID) else { throw AgentXConfigurationError.notFound }
         try configurationCommand(appID: appID, operation: .renameApplication, expectedRevision: expectedConfigurationRevision, name: name)
@@ -900,13 +915,31 @@ final class AgentXController: ObservableObject {
         try commit(next)
         if !previous { recordUndo(.readFlags([id: previous]), title: "已标记为已读") }
     }
+    @Published var openedConversation: AgentXConversationLocation?
+
     func openRun(_ run: AgentXRun) {
+        if run.purpose == nil && !state.instances.contains(where: { $0.id == run.instanceID && $0.appID == run.appID }) {
+            errorMessage = "这条记录所属的成员已不可用，请保留运行记录并检查成员配置。"
+            return
+        }
         guard selectApplication(run.appID) else { return }
         selectedInstanceID = run.instanceID
+        openedConversation = run.purpose == nil ? .init(appID: run.appID, instanceID: run.instanceID, runID: run.id) : nil
         selectedConfigurationRunID = run.purpose == .configuration ? run.id : nil
         if run.purpose == .usageAssistant { assistantPresented = true }
         navigate(to: run.purpose == .configuration ? .configuration : run.purpose == .workflow ? .workflows : run.purpose == .characterPreview ? .characters : .chat)
     }
+    func openConversation(instanceID: String) {
+        guard let instance = currentInstances.first(where: { $0.id == instanceID }) else {
+            errorMessage = "所选成员已不可用，请检查成员配置。"
+            return
+        }
+        selectedInstanceID = instance.id
+        selectedConfigurationRunID = nil
+        openedConversation = .init(appID: instance.appID, instanceID: instance.id, runID: nil)
+        navigate(to: .chat)
+    }
+
     func openApp(_ id: String) {
         guard selectApplication(id) else { return }
         openFrontend()
@@ -920,6 +953,9 @@ final class AgentXController: ObservableObject {
             var next = state; next.currentAppID = id
             try commit(next)
             if changed {
+                workspaceResultLocation = workspaceResultLocations[id]
+                workspaceSelectedApprovalID = nil
+                openedConversation = nil
                 preserveAppNavigation()
                 shellOverlay = nil; shellContextGeneration += 1
                 page = appReturnPages[id] ?? .chat
@@ -935,10 +971,13 @@ final class AgentXController: ObservableObject {
         } catch { errorMessage = error.localizedDescription; return false }
     }
 
-    func openFromDock(travelPending: Bool = false, workbenchPending: Int = 0) {
-        if AgentXAppNavigationPolicy.pending(app: currentApp, unread: currentUnreadCount, travel: travelPending, workbench: workbenchPending) > 0 { navigate(to: .inbox) }
-        else if currentApp != nil { openFrontend() }
-        else { page = .apps }
+    func openFromDock(travelPending: Bool = false, workbenchPending: Int = 0,
+                      externalEntries: [MailboxEntry]? = nil, workbenchTasks: [WorkbenchTask] = []) {
+        refreshWorkspaceApprovals()
+        let workbenchAvailable = AgentXApplicationPolicy.isEnabled("workbench", in: state) && (state.singleAppID == nil || state.singleAppID == "workbench")
+        let projection = workspaceSnapshot(externalEntries: externalEntries ?? [], travelAttention: travelPending, workbenchTasks: workbenchTasks)
+        let legacySummary = externalEntries == nil && workbenchAvailable && workbenchPending > 0
+        openWorkspace(!projection.inbox.isEmpty || legacySummary ? .workspaceInbox : .home)
     }
 
     private func preserveAppNavigation() {

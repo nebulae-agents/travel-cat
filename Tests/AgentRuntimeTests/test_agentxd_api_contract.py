@@ -12,6 +12,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 APP_PATH = "/v1/apps/{appId}/runs"
 RUN_PATH = APP_PATH + "/{runId}"
+CONFIG_PATH = "/v1/apps/{appId}/configuration"
 
 
 class TestAgentxdApiContract(unittest.TestCase):
@@ -52,7 +53,29 @@ class TestAgentxdApiContract(unittest.TestCase):
         document = REPO / "api" / "agentxd.openapi.json"
         self.assertTrue(document.is_file(), "the shared agentxd HTTP contract is missing")
         contract = json.loads(document.read_bytes())
+        # Configuration is served by the desktop writer. The reference service
+        # authenticates both requests but cannot serve or mutate configuration.
+        for method in ("get", "post"):
+            operation = contract["paths"][CONFIG_PATH][method]
+            self.assertIs(operation["x-agentx-desktop-only"], True)
+            snapshot = operation["responses"]["200"]["content"]["application/json"]["schema"]
+            self.assertEqual(snapshot["$ref"], "#/components/schemas/ConfigurationSnapshot")
+        runtime = contract["paths"]["/v1/apps/{appId}/runtime"]["get"]
+        self.assertIs(runtime["x-agentx-desktop-only"], True)
+        self.assertIn("400", contract["paths"][CONFIG_PATH]["get"]["responses"])
+        conflict = contract["components"]["schemas"]["ConfigurationConflict"]
+        errors = {value for branch in conflict["oneOf"]
+                  for value in branch["properties"]["error"]["enum"]}
+        self.assertIn("instance_busy", errors)
+        self.assertNotIn("busy", errors)
+        command = contract["paths"][CONFIG_PATH]["post"]["requestBody"]
+        self.assertTrue(command["required"])
+        self.assertEqual(command["content"]["application/json"]["schema"]["$ref"],
+                         "#/components/schemas/ConfigurationCommand")
         cases = [
+            ("GET", CONFIG_PATH, "", None, 404),
+            ("POST", CONFIG_PATH, "", {"requestID": "rename", "expectedRevision": 0,
+                                       "operation": "renameApplication", "name": "Updated"}, 404),
             ("GET", APP_PATH, "", None, 200),
             ("POST", APP_PATH, "", {"instanceId": "pi", "prompt": "fixture"}, 503),
             ("GET", RUN_PATH, "", None, 200),
@@ -64,8 +87,10 @@ class TestAgentxdApiContract(unittest.TestCase):
             ("GET", RUN_PATH + "/audit", "", None, 503),
         ]
         declared = {(method.upper(), path) for path, entry in contract["paths"].items()
-                    for method in entry if method in {"get", "post", "patch"}}
-        self.assertEqual(declared, {(method, path) for method, path, _, _, _ in cases} | {("GET", "/v1/apps/{appId}/runtime")})
+                    for method in entry if method in {"get", "post", "patch"} and not entry[method].get("x-agentx-desktop-only")}
+        # Keep every reference-service route mandatory even if its metadata changes.
+        expected_shared = {(method, path) for method, path, _, _, _ in cases if path != CONFIG_PATH}
+        self.assertEqual(declared, expected_shared)
         self.assertEqual(contract["security"], [{"localBearer": []}])
 
         for method, template, query, body, expected in cases:

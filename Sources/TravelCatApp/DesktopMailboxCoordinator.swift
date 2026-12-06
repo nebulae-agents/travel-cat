@@ -13,10 +13,10 @@ final class DesktopMailboxCoordinator {
 
     init(desktop: DesktopPetController, pet: AppModel, agents: AgentWorkbenchModel?,
          openPostcard: @escaping (UUID) -> Void, openAlbum: @escaping () -> Void,
-         openAgents: @escaping () -> Void) {
+         openAgents: @escaping () -> Void, openUnifiedInbox: (() -> Void)? = nil) {
         self.desktop = desktop
         mailbox = AgentLauncherController(model: agents, petModel: pet,
-            openPostcard: openPostcard, openAlbum: openAlbum, action: openAgents)
+            openPostcard: openPostcard, openAlbum: openAlbum, openUnifiedInbox: openUnifiedInbox, action: openAgents)
 
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
             notifications.append(NotificationCenter.default.addObserver(forName: name,
@@ -39,6 +39,8 @@ final class DesktopMailboxCoordinator {
     }
 
     func updateAgents(_ model: AgentWorkbenchModel?) { contentBinding?.updateAgents(model) }
+
+    func updateUnifiedCount(_ count: Int) { mailbox.updateUnifiedCount(count) }
 
     func updatePresentation() {
         guard !desktop.isHidden, let window = desktop.windowController.window, window.isVisible else {

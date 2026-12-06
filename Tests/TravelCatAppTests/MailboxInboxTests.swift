@@ -121,4 +121,23 @@ final class MailboxInboxTests: XCTestCase {
         let negative = CGRect(x: -1000, y: 0, width: 1000, height: 800)
         XCTAssertTrue(negative.contains(MailboxPlacement.frame(beside: CGRect(x: -250, y: 500, width: 240, height: 280), screens: [negative, screen])))
     }
+
+    @MainActor func testUnifiedMailboxUsesWorkspaceCountAndNeverOpensSolePostcardDirectly() throws {
+        let name = "UnifiedMailbox-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var opened = 0
+        let launcher = AgentLauncherController(model: nil, positionStore: MailboxPositionStore(defaults: defaults),
+            openUnifiedInbox: { opened += 1 }, action: { XCTFail("Legacy destination must not run") })
+        defer { launcher.hide() }
+        launcher.updateUnifiedCount(4)
+        launcher.toggleInbox()
+        XCTAssertEqual(opened, 1)
+        let state = MailboxViewState()
+        state.unifiedCount = 4
+        XCTAssertEqual(state.count, 4)
+        XCTAssertEqual(state.badge, "4")
+        state.unifiedCount = 0
+        XCTAssertNil(state.badge)
+    }
 }
