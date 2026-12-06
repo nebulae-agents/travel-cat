@@ -1,13 +1,16 @@
 import Foundation
 
 enum AgentXPage: String, CaseIterable, Identifiable {
-    case overview, platformOverview, module, apps, chat, configuration, characters, workflows, members, sceneRules, appModels, appFiles, appSettings, backups, governance, instances, definitions, providers, runs, inbox, settings
+    case home, workspaceInbox, result, overview, platformOverview, module, apps, chat, configuration, characters, workflows, members, sceneRules, appModels, appFiles, appSettings, backups, governance, instances, definitions, providers, runs, inbox, settings
     var id: Self { self }
     var isBackstage: Bool {
         [.configuration, .members, .workflows, .characters, .sceneRules, .appModels, .runs, .appFiles, .appSettings].contains(self)
     }
     var title: String {
         switch self {
+        case .result: "成果"
+        case .home: "继续我的工作"
+        case .workspaceInbox: "收件箱"
         case .overview: "应用总览"
         case .platformOverview: "全平台总览"
         case .module: "应用模块"
@@ -33,6 +36,9 @@ enum AgentXPage: String, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
+        case .result: "doc.text"
+        case .home: "house"
+        case .workspaceInbox: "tray.full"
         case .overview, .platformOverview: "square.grid.2x2"
         case .module: "rectangle.3.group"
         case .apps: "square.stack.3d.up"

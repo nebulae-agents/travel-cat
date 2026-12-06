@@ -451,7 +451,8 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
             model: model,
             showStatus: { [weak self] in self?.showCurrentJourney() },
             showHouse: { [weak self] in
-                self?.agentX?.openApp("blackcat")
+                self?.agentX?.openFromDock(travelPending: self?.petPromptPending ?? false, workbenchPending: self?.agentWorkbench?.attentionCount ?? 0,
+                    externalEntries: self?.workspaceExternalEntries ?? [], workbenchTasks: self?.workspaceTasks ?? [])
                 self?.showAgentXManager()
             },
             showPostcard: { [weak self] in self?.showLatestPostcard() },
@@ -469,7 +470,9 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
             agents: applicationEnabled("workbench") ? agentWorkbench : nil,
             openPostcard: { [weak self] id in self?.showMailboxPostcard(id) },
             openAlbum: { [weak self] in self?.showLatestAlbum() },
-            openAgents: { [weak self] in self?.showAgentWorkbench() })
+            openAgents: { [weak self] in self?.showAgentWorkbench() },
+            openUnifiedInbox: { [weak self] in self?.openUnifiedInbox() })
+        refreshAgentXEntry()
     }
 
     func toggleDesktopPet() {
@@ -1075,8 +1078,38 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
         catch { agentX.errorMessage = error.localizedDescription; showAgentXManager() }
     }
 
+    private var workspaceTasks: [WorkbenchTask] {
+        applicationEnabled("workbench") ? (agentWorkbench?.state.tasks ?? []) : []
+    }
+    private var workspaceExternalEntries: [MailboxEntry] {
+        let workbench = applicationEnabled("workbench") ? agentWorkbench : nil
+        let cards: [MailboxEntry] = applicationEnabled("blackcat") ? (model?.unreadPostcardIDs.compactMap { id in
+            guard let event = model?.events.first(where: { $0.id == id }) else { return nil }
+            return .postcard(id: id, date: event.occurredAt)
+        } ?? []) : []
+        return MailboxInbox.project(tasks: workspaceTasks,
+            pendingTaskIDs: (workbench?.permissions.map(\.taskID) ?? []) + (workbench?.modelApprovals.map(\.taskID) ?? []), postcards: cards).entries
+    }
+    private func openWorkspaceExternal(_ destination: MailboxEntry.Destination) -> Bool {
+        switch destination {
+        case .task(let id):
+            guard applicationEnabled("workbench"), let workbench = agentWorkbench,
+                  workbench.state.tasks.contains(where: { $0.id == id }), agentX?.openWorkspaceWorkbench() == true else { return false }
+            workbench.openConversation(id)
+            return true
+        case .postcard(let id):
+            guard applicationEnabled("blackcat"), model?.events.contains(where: { $0.id == id }) == true else { return false }
+            showMailboxPostcard(id)
+            return true
+        }
+    }
+    private func openUnifiedInbox() {
+        agentX?.openWorkspace(.workspaceInbox)
+        showAgentXManager()
+    }
     private func refreshAgentXEntry() {
         guard let agentX else { return }
+        agentX.refreshWorkspaceApprovals()
         mailboxCoordinator?.updateAgents(applicationEnabled("workbench") ? agentWorkbench : nil)
         if let pet = desktopPetController {
             let visible = applicationEnabled("blackcat") && agentX.state.blackCatEnabled
@@ -1085,7 +1118,9 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
         }
         let travelPending = applicationEnabled("blackcat") && petPromptPending
         let workbenchPending = applicationEnabled("workbench") ? (agentWorkbench?.attentionCount ?? 0) : 0
-        let count = agentX.state.unreadCount + (travelPending ? 1 : 0) + workbenchPending
+        let count = agentX.workspaceSnapshot(externalEntries: workspaceExternalEntries, travelAttention: travelPending, workbenchTasks: workspaceTasks).inbox.count
+        mailboxCoordinator?.updateUnifiedCount(count)
+        agentXWindow?.updateWorkspace(entries: workspaceExternalEntries, tasks: workspaceTasks)
         NSApp.dockTile.badgeLabel = count == 0 ? nil : String(count)
         agentXWindow?.updateTravelPending(travelPending)
         agentXWindow?.updateWorkbenchPending(workbenchPending)
@@ -1103,7 +1138,9 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
                 openTravelPrompt: { [weak self] in self?.openTravelPromptFromManager() },
                 workbenchPending: agentWorkbench?.attentionCount ?? 0,
                 openWorkbench: { [weak self] in self?.showAgentWorkbench() },
-                workbenchContent: { [weak self] in self?.managedWorkbenchContent() ?? AnyView(EmptyView()) })
+                workbenchContent: { [weak self] in self?.managedWorkbenchContent() ?? AnyView(EmptyView()) },
+                workspaceExternalEntries: workspaceExternalEntries, workspaceTasks: workspaceTasks,
+                openWorkspaceExternal: { [weak self] in self?.openWorkspaceExternal($0) ?? false })
         }
         agentXWindow?.present()
     }
@@ -1120,7 +1157,8 @@ final class TravelCatAppDelegate: NSObject, NSApplicationDelegate, ObservableObj
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        agentX?.openFromDock(travelPending: petPromptPending, workbenchPending: agentWorkbench?.attentionCount ?? 0)
+        agentX?.openFromDock(travelPending: petPromptPending, workbenchPending: agentWorkbench?.attentionCount ?? 0,
+            externalEntries: workspaceExternalEntries, workbenchTasks: workspaceTasks)
         showAgentXManager()
         return false
     }

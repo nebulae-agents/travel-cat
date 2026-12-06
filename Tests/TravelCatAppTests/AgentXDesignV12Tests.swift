@@ -80,6 +80,9 @@ final class AgentXDesignV12Tests: XCTestCase {
         var state = AgentXState()
         var proposal = legacy
         proposal.purpose = .configuration
+        state.providers = [.init(id: "p", name: "Local", baseURL: "http://localhost:1234", models: ["m"])]
+        state.definitions = [.init(id: "role", name: "Role", prompt: "Help")]
+        state.instances = [.init(id: "a", name: "Member", appID: "blackcat", definitionID: "role", providerID: "p", model: "m")]
         state.runs = [proposal]
         try repository.save(state)
         let controller = AgentXController(repository: repository, credentials: AgentXTestCredentials())

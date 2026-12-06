@@ -5,6 +5,77 @@ import XCTest
 
 @MainActor
 final class AgentXViewTests: XCTestCase {
+    func testReplyNavigationRevealsEachTargetAndKeepsMemberComposerAcrossFrontLayouts() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AgentXReplyLayouts-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for (kind, layout) in [(AgentXAppKind.blackcat, AgentXFrontLayout.conversation), (.chat, .scene)] {
+            let appID = kind == .blackcat ? "blackcat" : "workspace"
+            let repository = AgentXRepository(root: root.appendingPathComponent(layout.rawValue))
+            var experience = AgentXAppExperience(); experience.layout = layout
+            var state = AgentXState()
+            state.apps = [.init(id: appID, name: "Reply workspace", kind: kind,
+                experience: .init(revisions: [.init(number: 1, configuration: experience, publishedAt: Date())], publishedRevision: 1))]
+            state.currentAppID = appID
+            state.providers = [.init(id: "local", name: "Local", baseURL: "http://localhost:1234", models: ["m"])]
+            state.definitions = [.init(id: "role", name: "Role", prompt: "Local fixture")]
+            state.instances = ["writer", "editor"].map {
+                .init(id: $0, name: $0, appID: appID, definitionID: "role", providerID: "local", model: "m")
+            }
+            state.runs = ["writer", "editor"].flatMap { member in
+                (0..<12).map { number in
+                    AgentXRun(id: "\(member)-\(number)", appID: appID, instanceID: member, prompt: "Question \(number)", status: .completed,
+                              response: "\(member) reply \(number)\n" + String(repeating: "Conversation history\n", count: 8))
+                }
+            }
+            try repository.save(state)
+            let c = AgentXController(repository: repository, credentials: AgentXTestCredentials(), autoRefreshCatalogs: false)
+            let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1256, height: 759), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let host = NSHostingView(rootView: AgentXManagerView(controller: c))
+            window.contentView = host
+            for (member, number) in [("writer", 2), ("editor", 8), ("writer", 8), ("editor", 2)] {
+                c.openWorkspace(.workspaceInbox)
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(40))
+                let target = AgentXWorkspaceTarget.run(appID: appID, instanceID: member, runID: "\(member)-\(number)")
+                XCTAssertTrue(c.workspaceSnapshot().inbox.contains { $0.target == target })
+                XCTAssertTrue(c.openWorkspaceTarget(target))
+                XCTAssertEqual(c.openedConversation?.instanceID, member)
+                var visible = false
+                for _ in 0..<100 {
+                    host.layoutSubtreeIfNeeded()
+                    if let anchor = Self.descendants(host).first(where: { $0.identifier?.rawValue == "agentx-reply-anchor" }),
+                       let clip = anchor.enclosingScrollView?.contentView {
+                        let location = anchor.convert(anchor.bounds, to: clip)
+                        if location.minY >= clip.bounds.minY && location.maxY <= clip.bounds.maxY {
+                            XCTAssertEqual(location.minY - clip.bounds.minY, 28, accuracy: 1)
+                            visible = true
+                            break
+                        }
+                    }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                XCTAssertTrue(visible, "\(kind)/\(layout) failed to reveal reply \(number)")
+            }
+            c.drafts["editor"] = "Unsent editor draft"
+            c.openConversation(instanceID: "editor")
+            try await Task.sleep(for: .milliseconds(80))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertEqual(c.currentInstance?.id, "editor")
+            XCTAssertEqual(c.openedConversation?.instanceID, "editor")
+            XCTAssertNil(c.openedConversation?.runID)
+            XCTAssertFalse(Self.descendants(host).contains { $0.identifier?.rawValue == "agentx-reply-anchor" })
+            XCTAssertTrue(Self.descendants(host).contains { $0 is NSTextView }, "\(layout) must keep the conversation composer")
+            XCTAssertEqual(c.drafts["editor"], "Unsent editor draft")
+        }
+    }
+
+    private static func descendants(_ view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
     func testSettingsRootFitsNarrowTiledWindow() throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AgentXNarrow-\(UUID())")
@@ -57,11 +128,11 @@ final class AgentXViewTests: XCTestCase {
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(controller.drafts["draft"], "保留未发送内容")
         controller.openFromDock(workbenchPending: host.rootView.workbenchPending)
-        XCTAssertEqual(controller.page, .chat, "BlackCat must ignore another application’s pending count")
+        XCTAssertEqual(controller.page, .home, "A missing or disabled source cannot create an inbox item")
         try controller.ensureWorkbenchApp()
         controller.openApp("workbench")
         controller.openFromDock(workbenchPending: host.rootView.workbenchPending)
-        XCTAssertEqual(controller.page, .inbox)
+        XCTAssertEqual(controller.page, .workspaceInbox)
     }
 
     func testPopulatedV12PagesRenderAtBothSizesAndAppearances() async throws {

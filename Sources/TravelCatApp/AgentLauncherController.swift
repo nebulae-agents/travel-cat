@@ -15,15 +15,16 @@ final class AgentLauncherController: NSObject, NSWindowDelegate {
     private let action: () -> Void
     private let openPostcard: (UUID) -> Void
     private let openAlbum: () -> Void
+    private let openUnifiedInbox: (() -> Void)?
     private weak var model: AgentWorkbenchModel?
     private weak var petModel: AppModel?
     private var anchor: NSRect?
 
     init(model: AgentWorkbenchModel?, petModel: AppModel? = nil, openPostcard: @escaping (UUID) -> Void = { _ in },
-         openAlbum: @escaping () -> Void = {}, positionStore: MailboxPositionStore = MailboxPositionStore(), action: @escaping () -> Void) {
+         openAlbum: @escaping () -> Void = {}, positionStore: MailboxPositionStore = MailboxPositionStore(), openUnifiedInbox: (() -> Void)? = nil, action: @escaping () -> Void) {
         self.positionStore = positionStore; self.relativeOffset = positionStore.offset; self.inboxOffset = positionStore.inboxOffset
         self.action = action; self.model = model; self.petModel = petModel
-        self.openPostcard = openPostcard; self.openAlbum = openAlbum
+        self.openPostcard = openPostcard; self.openAlbum = openAlbum; self.openUnifiedInbox = openUnifiedInbox
         panel = MailboxPanel(contentRect: NSRect(origin: .zero, size: MailboxPlacement.size),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
@@ -49,6 +50,7 @@ final class AgentLauncherController: NSObject, NSWindowDelegate {
         refresh()
     }
     func update(model: AgentWorkbenchModel?) { self.model = model; refresh() }
+    func updateUnifiedCount(_ count: Int) { viewState.unifiedCount = max(0, count) }
     func refresh() {
         let cards = petModel.map { pet in
             pet.unreadPostcardIDs.compactMap { id -> MailboxEntry? in
@@ -67,6 +69,7 @@ final class AgentLauncherController: NSObject, NSWindowDelegate {
     }
     func hide() { inboxWindow?.orderOut(nil); panel.orderOut(nil) }
     func toggleInbox() {
+        if let openUnifiedInbox { closeInbox(); openUnifiedInbox(); return }
         refresh()
         if let entry = viewState.inbox.singleEntry, case let .postcard(id) = entry.destination {
             closeInbox()

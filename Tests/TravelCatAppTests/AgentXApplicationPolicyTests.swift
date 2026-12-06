@@ -124,7 +124,7 @@ final class AgentXApplicationPolicyTests: XCTestCase {
         }
         let controller = AgentXController(repository: repo, credentials: AgentXTestCredentials(), autoRefreshCatalogs: false)
         XCTAssertEqual(controller.selectedAppID, "")
-        XCTAssertEqual(controller.page, .apps)
+        XCTAssertEqual(controller.page, .home)
         XCTAssertTrue(controller.currentInstances.isEmpty)
         XCTAssertTrue(controller.currentRuns.isEmpty)
         XCTAssertEqual(controller.state.apps.first { $0.id == "a" }?.manifestAuthor, "Author")
@@ -257,7 +257,7 @@ final class AgentXApplicationPolicyTests: XCTestCase {
             XCTAssertTrue(controller.isLoaded)
             XCTAssertTrue(controller.state.apps.isEmpty)
             XCTAssertEqual(controller.selectedAppID, "")
-            XCTAssertEqual(controller.page, .apps)
+            XCTAssertEqual(controller.page, .home)
             XCTAssertNil(try repo.load().currentAppID)
             XCTAssertFalse(FileManager.default.fileExists(atPath: repo.root.appendingPathComponent("apps/blackcat").path))
         }

@@ -52,6 +52,14 @@ enum AgentXAppNavigationPolicy {
     }
 }
 
+struct AgentXConversationLocation: Equatable {
+    let appID: String
+    let instanceID: String
+    let runID: String?
+
+    var scopedRunID: String? { runID.map { "\(appID)/\($0)" } }
+}
+
 struct AgentXAppSearchResult: Identifiable, Equatable {
     enum Target: Equatable { case module(String), member(String), run(String) }
     let appID: String
@@ -62,7 +70,8 @@ struct AgentXAppSearchResult: Identifiable, Equatable {
 }
 
 extension AgentXPage {
-    var isPlatform: Bool { [.platformOverview, .apps, .providers, .definitions, .instances, .backups, .governance, .settings].contains(self) }
+    var isWorkspace: Bool { self == .home || self == .workspaceInbox }
+    var isPlatform: Bool { [.home, .workspaceInbox, .platformOverview, .apps, .providers, .definitions, .instances, .backups, .governance, .settings].contains(self) }
 }
 
 @MainActor
@@ -95,6 +104,7 @@ extension AgentXController {
         navigate(to: backstagePages[selectedAppID] ?? .members)
     }
     func openFrontend() {
+        openedConversation = nil
         if !page.isPlatform, appArea == .backstage { backstagePages[selectedAppID] = page }
 
         guard currentApp != nil else { page = .apps; return }
@@ -104,17 +114,21 @@ extension AgentXController {
         guard let app = currentApp else { page = .apps; return }
         if let saved = frontendLocations[app.id], saved.moduleID == nil {
             appArea = .frontend; appAreas[app.id] = .frontend; page = saved.page
+            if saved.page == .result { workspaceResultLocation = workspaceResultLocations[app.id] }
             return
         }
         selectModule(currentModuleID)
     }
     func navigate(to destination: AgentXPage) {
+        workspaceSelectedApprovalID = nil
+        if destination != .result { workspaceResultLocation = nil }
+        if destination != .chat { openedConversation = nil }
         if destination.isPlatform {
             if !page.isPlatform, !selectedAppID.isEmpty { appReturnPages[selectedAppID] = page }
             assistantPresented = false
         } else {
             guard currentApp != nil else { page = .apps; return }
-            appArea = [.overview, .chat, .inbox].contains(destination) ? .frontend : .backstage
+            appArea = [.overview, .chat, .inbox, .result].contains(destination) ? .frontend : .backstage
             if appArea == .backstage { backstagePages[selectedAppID] = destination }
             else { frontendLocations[selectedAppID] = .init(area: .frontend, page: destination, moduleID: nil) }
             appAreas[selectedAppID] = appArea
@@ -134,6 +148,7 @@ extension AgentXController {
     }
     func selectModule(_ id: String) {
         guard let app = currentApp, let module = currentModules.first(where: { $0.id == id }) else { return }
+        openedConversation = nil
         frontendSession(appID: app.id).selectedModule = id
         frontendLocations[app.id] = .init(area: .frontend, page: module.page, moduleID: id)
         appArea = .frontend
@@ -155,8 +170,7 @@ extension AgentXController {
         case .member(let id): selectedInstanceID = id; navigate(to: .members)
         case .run(let id):
             guard let run = currentRuns.first(where: { $0.id == id }) else { return false }
-            selectedInstanceID = run.instanceID
-            navigate(to: .runs)
+            guard openWorkspaceTarget(.run(appID: run.appID, instanceID: run.instanceID, runID: run.id)) else { return false }
         }
         shellOverlay = nil
         return true

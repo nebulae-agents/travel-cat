@@ -171,6 +171,10 @@ final class AgentXApprovalStore {
         try save(ledger)
         return record
     }
+    func snapshot(appID: String) throws -> [Record] {
+        try AgentXPackageFiles.validateID(appID)
+        return try load().records.filter { $0.appID == appID }
+    }
     func list(appID: String) throws -> [Record] {
         try AgentXPackageFiles.validateID(appID)
         var ledger = try load(); try expire(&ledger)

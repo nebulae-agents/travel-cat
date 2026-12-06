@@ -5,6 +5,9 @@ import TravelUI
 @MainActor
 final class MailboxViewState: ObservableObject {
     @Published var inbox = MailboxInbox(entries: [])
+    @Published var unifiedCount: Int?
+    var count: Int { unifiedCount ?? inbox.entries.count }
+    var badge: String? { count == 0 ? nil : count > 99 ? "99+" : String(count) }
 }
 
 struct MailboxButtonView: View {
@@ -13,8 +16,8 @@ struct MailboxButtonView: View {
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
-                MailboxArtwork(hasMail: !state.inbox.entries.isEmpty, multiple: state.inbox.entries.count > 1)
-                if let badge = state.inbox.badge {
+                MailboxArtwork(hasMail: state.count > 0, multiple: state.count > 1)
+                if let badge = state.badge {
                     Text(badge).font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundStyle(CottageTheme.card).padding(.horizontal, 5).padding(.vertical, 3)
                         .background(CottageTheme.terracotta, in: Capsule())
@@ -22,9 +25,9 @@ struct MailboxButtonView: View {
                 }
             }.frame(width: 76, height: 102).contentShape(Rectangle())
         }.buttonStyle(.plain)
-        .accessibilityLabel(state.inbox.entries.isEmpty ? "小黑的邮筒，暂无新消息" : "小黑的邮筒，\(state.inbox.entries.count) 条消息")
+        .accessibilityLabel(state.count == 0 ? "小黑的邮筒，暂无新消息" : "小黑的邮筒，\(state.count) 条消息")
         .accessibilityHint("单击打开明信片与 Agent 消息；拖动调整相对小屋的位置")
-        .help(state.inbox.entries.isEmpty ? "暂无新消息 · 打开邮筒" : "\(state.inbox.entries.count) 条消息 · 打开邮筒")
+        .help(state.count == 0 ? "暂无新消息 · 打开邮筒" : "\(state.count) 条消息 · 打开邮筒")
     }
 }
 

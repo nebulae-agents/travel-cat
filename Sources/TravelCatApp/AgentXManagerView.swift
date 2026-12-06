@@ -38,6 +38,9 @@ struct AgentXManagerView: View {
     var openJourney: () -> Void = {}
     var openAlbum: () -> Void = {}
     var openTravelPrompt: () -> Void = {}
+    var workspaceExternalEntries: [MailboxEntry] = []
+    var workspaceTasks: [WorkbenchTask] = []
+    var openWorkspaceExternal: ((MailboxEntry.Destination) -> Bool)? = nil
     var travelPending = false
     var workbenchPending = 0
     var openWorkbench: () -> Void = {}
@@ -53,7 +56,7 @@ struct AgentXManagerView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                AgentXAppHeader(controller: controller, pending: pendingCount)
+                AgentXAppHeader(controller: controller, pending: controller.workspaceSnapshot(externalEntries: workspaceExternalEntries, travelAttention: travelPending, workbenchTasks: workspaceTasks).inbox.count)
                 Divider().overlay(AgentXTheme.border)
                 if let issue = controller.pilotConnectionIssue {
                     Label(issue, systemImage: "wifi.slash").padding(8)
@@ -69,6 +72,9 @@ struct AgentXManagerView: View {
                     if !controller.page.isPlatform && controller.appArea == .backstage {
                         AgentXSettingsNavigation(controller: controller).id(controller.selectedAppID)
                     }
+                if controller.page.isWorkspace {
+                    content
+                } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         if !controller.page.isPlatform && controller.appArea == .backstage {
@@ -83,6 +89,7 @@ struct AgentXManagerView: View {
                         .padding(28)
                         .frame(maxWidth: isFront && controller.currentApp?.kind != .workbench ? 736 : .infinity, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .center)
+                }
                 }
                 }
             }
@@ -118,6 +125,12 @@ struct AgentXManagerView: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
+        .task {
+            while !Task.isCancelled {
+                controller.refreshWorkspaceApprovals()
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+        }
         .background(AgentXShellShortcuts(controller: controller))
         .onChange(of: controller.shellContextGeneration) { _, generation in
             editor = editor?.retained(in: generation); migrationMessage = nil; blackCatTab = 0
@@ -138,6 +151,16 @@ struct AgentXManagerView: View {
 
     @ViewBuilder private var content: some View {
         switch controller.page {
+        case .home, .workspaceInbox:
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(controller.workspaceApprovalIssues, id: \.self) { Text($0).foregroundStyle(.orange).padding(.horizontal, 24) }
+                AgentXWorkspaceView(controller: controller,
+                    snapshot: controller.workspaceSnapshot(externalEntries: workspaceExternalEntries, travelAttention: travelPending, workbenchTasks: workspaceTasks),
+                    inbox: controller.page == .workspaceInbox, open: openWorkspaceItem)
+            }
+        case .result:
+            if let location = controller.workspaceResultLocation { AgentXWorkspaceResultView(controller: controller, location: location) }
+            else { Text("原成果位置已不可用，请返回工作列表核对。") }
         case .overview: applicationOverview
         case .platformOverview: overview
         case .module: moduleContent
@@ -155,7 +178,7 @@ struct AgentXManagerView: View {
         case .chat: chat
         case .runs: runList(controller.state.runs.filter { $0.appID == controller.selectedAppID }.reversed(), inbox: false)
         case .inbox:
-            AgentXApprovalInboxView(controller: controller, appID: controller.selectedAppID)
+            AgentXApprovalInboxView(controller: controller, appID: controller.selectedAppID, approvalID: controller.workspaceSelectedApprovalID)
             if controller.currentApp?.kind == .workbench && workbenchPending > 0 {
                 HStack {
                     Label("Agent 工作台有 \(workbenchPending) 项待处理", systemImage: "tray.full")
@@ -172,6 +195,19 @@ struct AgentXManagerView: View {
             }
             runList(controller.currentRuns.filter { $0.status.terminal && !$0.isRead }.reversed(), inbox: true)
         case .settings: settings
+        }
+    }
+
+    private func openWorkspaceItem(_ target: AgentXWorkspaceTarget) {
+        let origin = controller.page
+        switch target {
+        case .external(let destination):
+            if openWorkspaceExternal?(destination) == true { controller.workspaceReturnPage = origin }
+            else { controller.errorMessage = "原事项已不可用，请保留当前列表并刷新核对。" }
+        case .travelPrompt:
+            controller.workspaceReturnPage = origin
+            openTravelPrompt()
+        default: _ = controller.openWorkspaceTarget(target)
         }
     }
 
@@ -363,7 +399,7 @@ struct AgentXManagerView: View {
                         Text(instance.model).font(.system(.body, design: .monospaced))
                         Text("定义：\(controller.state.definitions.first { $0.id == instance.definitionID }?.name ?? "未知") · 独立记忆 / 工作目录 / 配置 / 凭据引用").foregroundStyle(AgentXTheme.muted).font(.caption)
                         HStack {
-                            Button("开始对话") { if controller.selectApplication(instance.appID) { controller.selectedInstanceID = instance.id; controller.navigate(to: .chat) } }.buttonStyle(.borderedProminent)
+                            Button("开始对话") { if controller.selectApplication(instance.appID) { controller.openConversation(instanceID: instance.id) } }.buttonStyle(.borderedProminent)
                             Button("编辑实例") { if controller.selectApplication(instance.appID) { presentEditor(AgentXEditorPresentation(instance: instance)) } }
                                 .disabled(controller.isInstanceBusy(instance.id))
                         }
@@ -384,7 +420,9 @@ struct AgentXManagerView: View {
         }
     }
     @ViewBuilder private var chat: some View {
-        if controller.currentApp?.kind == .blackcat {
+        if let target = controller.openedConversation, target.appID == controller.selectedAppID, let instance = controller.currentInstance, instance.id == target.instanceID {
+            AgentXChatView(controller: controller, instance: instance)
+        } else if controller.currentApp?.kind == .blackcat {
             blackCatLauncher
         } else if controller.currentApp?.kind == .workbench {
             workbenchModule
@@ -457,7 +495,7 @@ struct AgentXManagerView: View {
             if runs.isEmpty {
                 AgentXCard {
                     Label(inbox ? "暂时没有待处理事项" : "还没有运行记录", systemImage: inbox ? "checkmark.circle" : "clock")
-                    Button("进入应用应用") { controller.navigate(to: .chat) }
+                    Button("进入应用") { controller.navigate(to: .chat) }
                 }
             }
             ForEach(runs, id: \.appScopedID) { run in
@@ -476,7 +514,7 @@ struct AgentXManagerView: View {
                         Text(run.startedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(AgentXTheme.muted)
                     }
                     HStack {
-                        Button(run.purpose == .configuration ? "查看配置建议" : run.purpose == .workflow ? "查看工作流" : run.purpose == .characterPreview ? "查看人物试说" : "查看对话") { controller.openRun(run) }.buttonStyle(.borderedProminent)
+                        Button(run.purpose == .configuration ? "查看配置建议" : run.purpose == .workflow ? "查看工作流" : run.purpose == .characterPreview ? "查看人物试说" : "查看对话") { _ = controller.openWorkspaceTarget(.run(appID: run.appID, instanceID: run.instanceID, runID: run.id)) }.buttonStyle(.borderedProminent)
                         if run.status.terminal && !run.isRead { Button("标记已读") { performAsync { try await controller.markRead(run.id, appID: run.appID) } } }
                         if !run.status.terminal { Button("取消运行") { controller.cancel(run.id, appID: run.appID) }.disabled(run.status == .cancelling) }
                     }
@@ -592,18 +630,24 @@ struct AgentXManagerView: View {
 }
 
 @MainActor
-private struct AgentXChatView: View {
+struct AgentXChatView: View {
     @ObservedObject var controller: AgentXController
     let instance: AgentXInstance
+    @ViewBuilder private func replyAnchor(for run: AgentXRun) -> some View {
+        if controller.openedConversation?.scopedRunID == run.appScopedID {
+            AgentXReplyAnchor().frame(width: 1, height: 1).accessibilityHidden(true)
+        }
+    }
+
     var body: some View {
         let reviewNotice = controller.pilotReviewNotice(for: instance.id)
         VStack(alignment: .leading, spacing: 20) {
-            Picker("对话实例", selection: Binding(get: { instance.id }, set: { controller.selectedInstanceID = $0 })) {
+            Picker("对话实例", selection: Binding(get: { instance.id }, set: { controller.openConversation(instanceID: $0) })) {
                 ForEach(controller.currentInstances) { Text($0.name).tag($0.id) }
             }
             AgentXModelPicker(controller: controller, instance: instance)
             AgentXConfigurationSummaryView(controller: controller, instance: instance)
-            ForEach(controller.state.runs.filter { $0.instanceID == instance.id && $0.purpose == nil }) { run in
+            ForEach(controller.state.runs.filter { $0.appID == instance.appID && $0.instanceID == instance.id && $0.purpose == nil }) { run in
                 AgentXCard {
                     Text("你").font(.caption).foregroundStyle(AgentXTheme.accent)
                     Text(run.prompt).textSelection(.enabled)
@@ -611,7 +655,12 @@ private struct AgentXChatView: View {
                     HStack { Text(instance.name).font(.headline); Spacer(); Text(run.displayedStatus).font(.caption).foregroundStyle(AgentXTheme.running) }
                     if let model = run.actualModel { Text(model + (run.runtimeCore == "pi-agent-core" ? " · Pi" : "")).font(.caption2).foregroundStyle(AgentXTheme.muted) }
                     AgentXRunConfigurationLabel(run: run)
-                    if !run.response.isEmpty { Text(run.response).textSelection(.enabled) }
+                    if !run.response.isEmpty {
+                        Text(run.response).textSelection(.enabled)
+                            .background(alignment: .topLeading) { replyAnchor(for: run) }
+                    } else {
+                        replyAnchor(for: run)
+                    }
                     if let failure = run.failure { Text(failure).foregroundStyle(.orange) }
                     if !run.status.terminal {
                         HStack { ProgressView().controlSize(.small); Button("取消") { controller.cancel(run.id, appID: run.appID) }.disabled(run.status == .cancelling) }
@@ -681,4 +730,46 @@ private struct AgentXBudgetCard: View {
             snapshot = nil; self.error = "预算不可用：配置或账本未通过校验，无法显示可信余额。"
         }
     }
+}
+
+/// Reveal the start of the reply once its native view has joined the laid-out conversation.
+struct AgentXReplyAnchor: NSViewRepresentable {
+    final class AnchorView: NSView {
+        private var revealed = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            scheduleReveal()
+        }
+
+        override func layout() {
+            super.layout()
+            scheduleReveal()
+        }
+
+        private func scheduleReveal() {
+            guard !revealed, window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !revealed, window != nil,
+                      let scroll = enclosingScrollView, let document = scroll.documentView else { return }
+                document.layoutSubtreeIfNeeded()
+                let location = convert(bounds, to: document)
+                guard !location.isEmpty, document.bounds.intersects(location) else { return }
+                let clip = scroll.contentView
+                var viewport = clip.bounds
+                let point = convert(bounds, to: clip)
+                viewport.origin.y = clip.isFlipped ? point.minY - 28 : point.maxY + 28 - viewport.height
+                clip.scroll(to: clip.constrainBoundsRect(viewport).origin)
+                scroll.reflectScrolledClipView(clip)
+                revealed = true
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        view.identifier = .init("agentx-reply-anchor")
+        return view
+    }
+    func updateNSView(_ nsView: AnchorView, context: Context) {}
 }

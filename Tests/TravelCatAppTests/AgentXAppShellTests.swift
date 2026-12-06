@@ -17,6 +17,64 @@ final class AgentXAppShellTests: XCTestCase {
         try repo.save(state)
         return AgentXController(repository: repo, credentials: AgentXTestCredentials(), respond: respond, autoRefreshCatalogs: false)
     }
+    private func conversationFixture() throws -> (AgentXController, AgentXRun, AgentXInstance) {
+        let c = try controller(respond: { _, _, _, _ in "Reply" })
+        try c.addProvider(name: "Local", address: "http://localhost:1234", models: "m", secret: "")
+        try c.addDefinition(name: "Writer", prompt: "Write")
+        for name in ["Writer", "Editor"] {
+            try c.addInstance(name: name, appID: "b", definitionID: c.state.definitions[0].id,
+                              providerID: c.state.providers[0].id, model: "m")
+        }
+        let writer = try XCTUnwrap(c.currentInstances.first)
+        let editor = try XCTUnwrap(c.currentInstances.last)
+        let run = AgentXRun(id: "reply", appID: "b", instanceID: writer.id, prompt: "Question", status: .completed, response: "Writer reply")
+        return (c, run, editor)
+    }
+
+    func testOpeningHistoricalReplyWithMissingMemberKeepsInboxAndSelection() throws {
+        let (c, run, _) = try conversationFixture()
+        c.navigate(to: .inbox)
+        let selected = c.selectedInstanceID
+        var missing = run
+        missing.instanceID = "removed-member"
+        c.openRun(missing)
+        XCTAssertEqual(c.page, .inbox)
+        XCTAssertEqual(c.selectedInstanceID, selected)
+        XCTAssertNotNil(c.errorMessage)
+    }
+
+    func testModuleAndApplicationSwitchDiscardThePreviousReplyRoute() throws {
+        let (c, run, _) = try conversationFixture()
+        c.openRun(run)
+        XCTAssertNotNil(c.openedConversation)
+        c.selectModule("chat")
+        XCTAssertNil(c.openedConversation)
+        c.openRun(run)
+        XCTAssertTrue(c.selectApplication("a"))
+        XCTAssertTrue(c.selectApplication("b"))
+        XCTAssertNil(c.openedConversation)
+    }
+
+    func testSwitchingReplyMemberKeepsConversationAndDraftsWithoutOldAnchor() throws {
+        let (c, run, editor) = try conversationFixture()
+        c.drafts[run.instanceID] = "Writer draft"
+        c.drafts[editor.id] = "Editor draft"
+        c.openRun(run)
+        XCTAssertEqual(c.openedConversation?.scopedRunID, "b/reply")
+        c.openConversation(instanceID: editor.id)
+        XCTAssertEqual(c.page, .chat)
+        XCTAssertEqual(c.appArea, .frontend)
+        XCTAssertEqual(c.currentInstance?.id, editor.id)
+        XCTAssertEqual(c.openedConversation?.instanceID, editor.id)
+        XCTAssertNil(c.openedConversation?.runID)
+        XCTAssertEqual(c.drafts[run.instanceID], "Writer draft")
+        XCTAssertEqual(c.drafts[editor.id], "Editor draft")
+        let before = c.openedConversation
+        c.openConversation(instanceID: "missing")
+        XCTAssertEqual(c.openedConversation, before)
+        XCTAssertEqual(c.currentInstance?.id, editor.id)
+    }
+
     func testFrontendAndBackstageRememberIndependentLocations() throws {
         let c = try controller()
         c.selectModule("members")
@@ -56,13 +114,14 @@ final class AgentXAppShellTests: XCTestCase {
     }
 
     func testRunAndDockSynchronizeArea() throws {
-        let c = try controller()
+        let (c, run, _) = try conversationFixture()
         c.openBackstage()
-        c.openRun(.init(id: "result", appID: "b", instanceID: "one", prompt: "", status: .completed, response: ""))
+        c.openRun(run)
         XCTAssertEqual(c.appArea, .frontend)
         c.openBackstage()
         c.openFromDock()
-        XCTAssertEqual(c.appArea, .frontend)
+        XCTAssertTrue(c.page.isWorkspace)
+        XCTAssertEqual(c.appArea, .backstage, "Global entry preserves the application backstage context")
     }
     func testFrontendNonModulePageReturnsAfterBackstage() throws {
         let c = try controller()
@@ -79,8 +138,8 @@ final class AgentXAppShellTests: XCTestCase {
         XCTAssertTrue(c.selectApplication("a"))
         c.openBackstage()
         c.openFromDock()
-        XCTAssertEqual(c.page, .inbox)
-        XCTAssertEqual(c.appArea, .frontend)
+        XCTAssertEqual(c.page, .workspaceInbox)
+        XCTAssertEqual(c.appArea, .backstage)
         for (purpose, page) in [(AgentXRunPurpose.configuration, AgentXPage.configuration), (.workflow, .workflows), (.characterPreview, .characters)] {
             var run = AgentXRun(id: "special", appID: "b", instanceID: "one", prompt: "", status: .completed, response: "")
             run.purpose = purpose
@@ -107,11 +166,12 @@ final class AgentXAppShellTests: XCTestCase {
         c.navigate(to: .providers)
         XCTAssertFalse(c.usesUsageAssistant)
     }
-    func testDockIgnoresOtherApplicationsUnreadResults() throws {
+    func testDockIncludesOtherApplicationsUnreadResultsWithoutChangingApplication() throws {
         let c = try controller()
         XCTAssertEqual(c.selectedAppID, "b")
         c.openFromDock()
-        XCTAssertEqual(c.page, .chat)
+        XCTAssertEqual(c.page, .workspaceInbox)
+        XCTAssertEqual(c.selectedAppID, "b")
     }
     func testApplicationSelectionLeavesPreviousBackstageContext() throws {
         let c = try controller()
@@ -253,7 +313,8 @@ final class AgentXAppShellTests: XCTestCase {
         XCTAssertTrue(c.selectApplication("a"))
         let result = try XCTUnwrap(c.applicationSearch("Other secret").first)
         XCTAssertEqual(result.appID, "a")
-        XCTAssertTrue(c.openSearchResult(result))
+        XCTAssertFalse(c.openSearchResult(result), "An orphan historical result must not choose another member")
+        XCTAssertNotNil(c.errorMessage)
         XCTAssertEqual(c.selectedAppID, "a")
         for (kind, expected) in [(AgentXAppKind.chat, 2), (.blackcat, 3), (.workbench, 9)] {
             XCTAssertEqual(AgentXAppNavigationPolicy.pending(app: .init(id: "x", name: "X", kind: kind), unread: 2, travel: true, workbench: 7), expected)
@@ -297,10 +358,10 @@ final class AgentXAppShellTests: XCTestCase {
         let c = try controller(respond: { _, _, _, _ in responseCalls += 1; return "unexpected" })
         for app in c.enabledApps { try await c.setApplicationEnabled(app.id, enabled: false) }
         XCTAssertNil(c.currentApp)
-        XCTAssertEqual(c.page, .apps)
+        XCTAssertEqual(c.page, .home)
         c.shellOverlay = .switcher
         try await c.setApplicationEnabled("off", enabled: true)
-        XCTAssertEqual(c.page, .apps)
+        XCTAssertEqual(c.page, .home)
         XCTAssertEqual(c.shellOverlay, .switcher)
         XCTAssertEqual(c.state.runs.count, 1)
         XCTAssertEqual(responseCalls, 0)
